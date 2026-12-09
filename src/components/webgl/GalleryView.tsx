@@ -903,12 +903,14 @@ export default function GalleryView({
       {/* Bottom drag hint */}
       <div
         ref={hintRef}
-        className="fixed bottom-[76px] left-1/2 -translate-x-1/2 pointer-events-none z-10 opacity-0"
+        className="fixed bottom-[76px] left-1/2 -translate-x-1/2 pointer-events-none z-10 opacity-0 whitespace-nowrap"
       >
         {!hoveredItem && !overviewOpen && (
-          <span className="font-sans-custom text-[10px] tracking-[0.24em] uppercase text-[#8a8a88]">
-            DRAG TO EXPLORE
-          </span>
+          <div className="px-3.5 py-1.5 rounded-full bg-[#1c1c1e]/70 border border-white/[0.07] backdrop-blur-md">
+            <span className="font-sans-custom text-[10px] tracking-[0.16em] uppercase text-[#ededeb]/75">
+              Крути сферу · Нажми на видео
+            </span>
+          </div>
         )}
       </div>
 

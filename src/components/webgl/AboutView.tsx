@@ -580,16 +580,22 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
 
     botRoot.position.set(0, 0, -1);
 
+    let botBaseYWorld = 0;
+
     const updateBotScale = () => {
       const dist = camera.position.z - botRoot.position.z; // 14
       const visH = 2 * dist * Math.tan((22.5 * Math.PI) / 180);
-      const scaleMult = width <= 1024 ? 0.85 : width <= 1440 ? 0.92 : 1;
+      const isPhone = width <= 640;
+      const scaleMult = isPhone ? 0.72 : width <= 1024 ? 0.85 : width <= 1440 ? 0.92 : 1;
       const targetPx = 225 * scaleMult;
       const targetWorldH = (targetPx / height) * visH;
       const s = targetWorldH / botNativeHeight;
       botRoot.scale.setScalar(s);
-      botUniforms.uMinY.value = -targetWorldH * 0.55;
-      botUniforms.uMaxY.value = targetWorldH * 0.55;
+      // On phones, lift the 3D head cleanly into the upper-middle area so it never overlaps the headline below
+      botBaseYWorld = isPhone ? visH * 0.14 : 0;
+      botRoot.position.y = botBaseYWorld;
+      botUniforms.uMinY.value = botBaseYWorld - targetWorldH * 0.55;
+      botUniforms.uMaxY.value = botBaseYWorld + targetWorldH * 0.55;
     };
     updateBotScale();
 
@@ -732,7 +738,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       if (hctx) {
         hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         hctx.clearRect(0, 0, width, height);
-        let fs = isPhone ? 42 : isTablet ? 58 : 72;
+        let fs = isPhone ? 32 : isTablet ? 56 : 72;
         const rawLines = [
           "Снимаю рекламу",
           "без съёмочной площадки",
@@ -741,16 +747,18 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
         // Shrink to fit width
         hctx.font = `300 ${fs}px ${serif}`;
         while (
-          fs > 26 &&
-          Math.max(...rawLines.map((l) => hctx.measureText(l).width)) > width - 48
+          fs > 22 &&
+          Math.max(...rawLines.map((l) => hctx.measureText(l).width)) > width - 40
         ) {
           fs -= 2;
           hctx.font = `300 ${fs}px ${serif}`;
         }
 
-        const lineStep = fs * 1.18;
+        const lineStep = fs * 1.2;
         const totalH = lineStep * rawLines.length;
-        const startY = height / 2 - totalH / 2 + fs * 0.5;
+        // On phones, position headline cleanly below the lifted 3D head
+        const centerY = isPhone ? height * 0.65 : height / 2;
+        const startY = centerY - totalH / 2 + fs * 0.5;
         hctx.fillStyle = "#ededeb";
         hctx.textAlign = "center";
         hctx.textBaseline = "middle";
@@ -761,16 +769,16 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
           hctx.fillText(line, width / 2, ly);
           if (idx === 2) {
             const lw = hctx.measureText(line).width;
-            const tmSize = isTablet ? 16 : 24;
+            const tmSize = isTablet ? 15 : 24;
             hctx.font = `400 ${tmSize}px ${sans}`;
             hctx.textAlign = "left";
-            hctx.fillText("™", width / 2 + lw / 2 + 8, ly - fs * 0.2);
+            hctx.fillText("™", width / 2 + lw / 2 + 6, ly - fs * 0.2);
             hctx.textAlign = "center";
           }
         });
 
-        // Subtitle 56px below last line
-        const subY = startY + (rawLines.length - 1) * lineStep + 56;
+        // Subtitle below last line
+        const subY = startY + (rawLines.length - 1) * lineStep + (isPhone ? 34 : 56);
         const subFs = isPhone ? 12 : 14;
         hctx.font = `500 ${subFs}px ${sans}`;
         const subPrefix = "Вадим Спирин · ";
@@ -1048,12 +1056,12 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
     // Scroll hint fade in
     if (hintRef.current) {
       if (reduced) {
-        gsap.set(hintRef.current, { opacity: 1, x: 0 });
+        gsap.set(hintRef.current, { opacity: 1, y: 0 });
       } else {
         gsap.fromTo(
           hintRef.current,
-          { opacity: 0, x: -8 },
-          { opacity: 1, x: 0, duration: 0.9, delay: 1.6, ease: "expo.out" }
+          { opacity: 0, y: 8 },
+          { opacity: 1, y: 0, duration: 0.9, delay: 0.8, ease: "expo.out" }
         );
       }
     }
@@ -1251,7 +1259,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
         scrollTarget += delta;
         lastSwipeX = e.clientX;
         lastSwipeY = e.clientY;
-        if (Math.abs(delta) > 2) hideScrollHint();
+        if (Math.abs(scrollTarget) > 40) hideScrollHint();
       }
     };
 
@@ -1304,7 +1312,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       wakeBot();
       const delta = Math.abs(e.deltaX) >= Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       scrollTarget += delta;
-      if (Math.abs(delta) > 1) hideScrollHint();
+      if (Math.abs(scrollTarget) > 40) hideScrollHint();
     };
 
     const onKeyDown = () => {
@@ -1567,14 +1575,19 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
     <div className="relative w-full h-full">
       <div ref={containerRef} className="absolute inset-0 w-full h-full" />
 
-      {/* Bottom SCROLL -> hint */}
+      {/* Bottom swipe/scroll hint */}
       <div
         ref={hintRef}
-        className="fixed bottom-[78px] left-1/2 -translate-x-1/2 pointer-events-none z-20 opacity-0"
+        className="fixed bottom-[76px] left-1/2 -translate-x-1/2 pointer-events-none z-20 opacity-0 whitespace-nowrap"
       >
-        <span className="font-sans-custom text-[11px] tracking-[0.22em] uppercase text-[#8a8a88]">
-          SCROLL <span className="scroll-arrow-nudge">→</span>
-        </span>
+        <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1c1c1e]/75 border border-white/[0.08] backdrop-blur-md">
+          <span className="font-sans-custom text-[11px] tracking-[0.12em] uppercase text-[#ededeb]/80 md:hidden">
+            ← Свайпай, чтобы читать <span className="scroll-arrow-nudge">→</span>
+          </span>
+          <span className="hidden md:inline font-sans-custom text-[11px] tracking-[0.14em] uppercase text-[#ededeb]/80">
+            Листай или скролль <span className="scroll-arrow-nudge">→</span>
+          </span>
+        </div>
       </div>
     </div>
   );

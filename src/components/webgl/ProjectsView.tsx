@@ -178,6 +178,7 @@ interface TileEntry {
 export default function ProjectsView({ active }: ProjectsViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
+  const scrollHintRef = useRef<HTMLDivElement>(null);
   const lightboxRef = useRef<HTMLDivElement>(null);
   const lightboxInnerRef = useRef<HTMLDivElement>(null);
   const lightboxVideoRef = useRef<HTMLVideoElement>(null);
@@ -664,6 +665,21 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
     let lastTouchY = 0;
     let pointerDownX = 0;
     let pointerDownY = 0;
+    let scrollHintHidden = false;
+
+    const hideScrollHint = () => {
+      if (scrollHintHidden || !scrollHintRef.current) return;
+      scrollHintHidden = true;
+      gsap.to(scrollHintRef.current, { opacity: 0, duration: 0.45, ease: "power2.out" });
+    };
+
+    if (scrollHintRef.current) {
+      gsap.fromTo(
+        scrollHintRef.current,
+        { opacity: 0, y: 8 },
+        { opacity: 1, y: 0, duration: 0.8, delay: 0.7, ease: "expo.out" }
+      );
+    }
 
     // Hover & bubble
     let hoveredTile: TileEntry | null = null;
@@ -760,6 +776,7 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
       if (!activeRef.current) return;
       const maxScroll = Math.max(0, pageHeight - height);
       targetScroll = Math.max(0, Math.min(maxScroll, targetScroll + e.deltaY));
+      if (targetScroll > 40) hideScrollHint();
     };
 
     const onPointerDown = (e: PointerEvent) => {
@@ -780,6 +797,7 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
         touchVel = dy;
         const maxScroll = Math.max(0, pageHeight - height);
         targetScroll = Math.max(0, Math.min(maxScroll, targetScroll + dy));
+        if (targetScroll > 40) hideScrollHint();
         lastTouchY = e.clientY;
         return;
       }
@@ -934,6 +952,18 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
   return (
     <div className="relative w-full h-full">
       <div ref={containerRef} className="absolute inset-0 w-full h-full" />
+
+      {/* Bottom scroll hint */}
+      <div
+        ref={scrollHintRef}
+        className="fixed bottom-[76px] left-1/2 -translate-x-1/2 pointer-events-none z-20 opacity-0 whitespace-nowrap"
+      >
+        <div className="px-3.5 py-1.5 rounded-full bg-[#1c1c1e]/75 border border-white/[0.08] backdrop-blur-md">
+          <span className="font-sans-custom text-[10px] tracking-[0.14em] uppercase text-[#ededeb]/80">
+            Листай вниз ↓ · Нажми на ролик
+          </span>
+        </div>
+      </div>
 
       {/* 64px round View cursor bubble */}
       <div
