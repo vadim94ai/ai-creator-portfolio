@@ -144,8 +144,14 @@ export default function GalleryView({
     const planeGeo = new THREE.PlaneGeometry(1, 1);
     const entries: PlaneEntry[] = [];
 
+    const getPlaneDims = (maxSide: number, aspect: number) =>
+      aspect >= 1
+        ? { w: maxSide, h: maxSide / aspect }
+        : { w: maxSide * aspect, h: maxSide };
+
     for (let i = 0; i < N; i++) {
       const item = GALLERY_ITEMS[i];
+      const nativeAspect = item.format === "9:16" ? 9 / 16 : 16 / 9;
       const y = i * (2 / N) - 1 + 1 / N;
       const r = Math.sqrt(Math.max(0, 1 - y * y));
       const angle = Math.PI * (3 - Math.sqrt(5)) * i;
@@ -176,7 +182,7 @@ export default function GalleryView({
         sphereUnit,
         pooled,
         hasMedia: pooled.ready || pooled.stillReady,
-        aspect: pooled.aspect,
+        aspect: nativeAspect,
         introPos: new THREE.Vector3(),
         introScale: 0.01,
         introOpacity: reduced ? 1 : 0,
@@ -184,7 +190,7 @@ export default function GalleryView({
 
       onPooledStillReady(pooled, () => {
         entry.hasMedia = true;
-        entry.aspect = pooled.aspect;
+        entry.aspect = pooled.aspect || nativeAspect;
         if (!pooled.texture && pooled.stillTexture) {
           mat.map = pooled.stillTexture;
           mat.color.setHex(0xffffff);
@@ -194,7 +200,7 @@ export default function GalleryView({
 
       onPooledVideoReady(pooled, () => {
         entry.hasMedia = true;
-        entry.aspect = pooled.aspect;
+        entry.aspect = pooled.aspect || nativeAspect;
         if (pooled.texture) {
           mat.map = pooled.texture;
           mat.color.setHex(0xffffff);
@@ -669,8 +675,8 @@ export default function GalleryView({
           const ang = -Math.PI / 2 + i * ((36 * Math.PI) / 180) + circleAngle;
           e.introPos.set(Math.cos(ang) * cRad, Math.sin(ang) * cRad, 0);
           e.mesh.position.set(px(e.introPos.x), px(e.introPos.y), px(e.introPos.z));
-          const wWorld = px(e.introScale);
-          e.mesh.scale.set(wWorld, wWorld / e.aspect, 1);
+          const dims = getPlaneDims(px(e.introScale), e.aspect);
+          e.mesh.scale.set(dims.w, dims.h, 1);
           e.mesh.material.opacity = e.introOpacity;
           e.mesh.quaternion.identity();
         }
@@ -678,8 +684,8 @@ export default function GalleryView({
         for (let i = 0; i < 10; i++) {
           const e = entries[i];
           e.mesh.position.set(px(e.introPos.x), px(e.introPos.y), px(e.introPos.z));
-          const wWorld = px(e.introScale);
-          e.mesh.scale.set(wWorld, wWorld / e.aspect, 1);
+          const dims = getPlaneDims(px(e.introScale), e.aspect);
+          e.mesh.scale.set(dims.w, dims.h, 1);
           e.mesh.material.opacity = e.introOpacity;
           e.mesh.quaternion.identity();
         }
@@ -722,6 +728,7 @@ export default function GalleryView({
         for (let i = 0; i < N; i++) {
           const e = entries[i];
           const targetPos = e.sphereUnit.clone().multiplyScalar(radWorld);
+          const baseDims = getPlaneDims(baseW, e.aspect);
 
           if (phase === "explode") {
             const startPos =
@@ -729,41 +736,44 @@ export default function GalleryView({
                 ? new THREE.Vector3(px(e.introPos.x), px(e.introPos.y), px(e.introPos.z))
                 : new THREE.Vector3(0, 0, 0);
             e.mesh.position.lerpVectors(startPos, targetPos, tExp);
-            const startW = px(i < 10 ? e.introScale : 0.01);
-            const curW = THREE.MathUtils.lerp(startW, baseW, tExp);
-            e.mesh.scale.set(curW, curW / e.aspect, 1);
+            const startDims = getPlaneDims(px(i < 10 ? e.introScale : 0.01), e.aspect);
+            e.mesh.scale.set(
+              THREE.MathUtils.lerp(startDims.w, baseDims.w, tExp),
+              THREE.MathUtils.lerp(startDims.h, baseDims.h, tExp),
+              1
+            );
             e.mesh.material.opacity = tExp;
             e.mesh.quaternion.copy(invQuat);
           } else {
             if (zoomedEntry && expand > 0.0001) {
               if (e === zoomedEntry) {
                 const availH = Math.max(200, height - band);
-                const targetHpx = availH * 0.7;
+                const maxW = isPhone ? width - 16 : width - 64;
+                let targetHpx = availH * 0.7;
                 let targetWpx = targetHpx * e.aspect;
-                if (isPhone && targetWpx > width - 16) {
-                  targetWpx = width - 16;
+                if (targetWpx > maxW) {
+                  targetWpx = maxW;
+                  targetHpx = targetWpx / e.aspect;
                 }
-                const finalHpx = targetWpx / e.aspect;
                 const yShiftWorld = px(band * 0.5);
                 const centerWorld = new THREE.Vector3(0, yShiftWorld, 2.2);
-                // Convert centerWorld into sphereGroup local space
                 const centerLocal = centerWorld.clone().applyQuaternion(invQuat);
                 e.mesh.position.lerpVectors(targetPos, centerLocal, expand);
-                const curW = THREE.MathUtils.lerp(baseW, px(targetWpx), expand);
-                const curH = THREE.MathUtils.lerp(baseW / e.aspect, px(finalHpx), expand);
+                const curW = THREE.MathUtils.lerp(baseDims.w, px(targetWpx), expand);
+                const curH = THREE.MathUtils.lerp(baseDims.h, px(targetHpx), expand);
                 e.mesh.scale.set(curW, curH, 1);
                 e.mesh.material.opacity = 1;
                 e.mesh.renderOrder = 10;
               } else {
                 const pushed = targetPos.clone().multiplyScalar(1 + (1.8 - 1) * expand);
                 e.mesh.position.copy(pushed);
-                e.mesh.scale.set(baseW, baseW / e.aspect, 1);
+                e.mesh.scale.set(baseDims.w, baseDims.h, 1);
                 e.mesh.material.opacity = THREE.MathUtils.lerp(1, 0.1, expand);
                 e.mesh.renderOrder = 1;
               }
             } else {
               e.mesh.position.copy(targetPos);
-              e.mesh.scale.set(baseW, baseW / e.aspect, 1);
+              e.mesh.scale.set(baseDims.w, baseDims.h, 1);
               e.mesh.material.opacity = 1;
               e.mesh.renderOrder = 1;
             }

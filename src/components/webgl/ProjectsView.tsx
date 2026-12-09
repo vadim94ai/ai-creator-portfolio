@@ -564,26 +564,42 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
 
     const layoutGrid = () => {
       const cols = width > 1024 ? 3 : width > 640 ? 2 : 1;
-      const pad = 8;
-      const colGap = 8;
-      const rowGap = 40;
-      const tileW = (width - pad * 2 - colGap * (cols - 1)) / cols;
-      const tileH = (tileW * 9) / 16;
+      const pad = width > 640 ? 16 : 12;
+      const colGap = width > 640 ? 14 : 10;
+      const rowGap = 44;
+      const maxContainerW = Math.min(width, 1440);
+      const startX = (width - maxContainerW) / 2 + pad;
+      const tileW = (maxContainerW - pad * 2 - colGap * (cols - 1)) / cols;
       const labelBlockH = 12 + 38;
       const startY = 200 + 80;
 
-      let lastBottom = startY;
+      // Balanced editorial masonry: place each tile in the shortest column
+      // with its exact native aspect ratio (16:9 horizontal vs 9:16 vertical)
+      const colBottom = new Array<number>(cols).fill(startY);
+      const colCount = new Array<number>(cols).fill(0);
 
-      tiles.forEach((t, idx) => {
-        t.col = idx % cols;
-        t.row = Math.floor(idx / cols);
+      tiles.forEach((t) => {
+        // Pick shortest column
+        let bestCol = 0;
+        for (let c = 1; c < cols; c++) {
+          if (colBottom[c] < colBottom[bestCol]) bestCol = c;
+        }
+
+        const isVertical = t.item.format === "9:16";
+        const tileH = isVertical ? (tileW * 16) / 9 : (tileW * 9) / 16;
+
+        t.col = bestCol;
+        t.row = colCount[bestCol];
         t.tileW = tileW;
         t.tileH = tileH;
-        const left = pad + t.col * (tileW + colGap);
-        const top = startY + t.row * (tileH + labelBlockH + rowGap);
+
+        const left = startX + bestCol * (tileW + colGap);
+        const top = colBottom[bestCol];
         t.tileX = left + tileW / 2;
         t.baseY = top + tileH / 2;
-        lastBottom = Math.max(lastBottom, top + tileH + labelBlockH);
+
+        colBottom[bestCol] = top + tileH + labelBlockH + rowGap;
+        colCount[bestCol] += 1;
 
         t.mesh.scale.set(tileW, tileH, 1);
         t.chipMesh.scale.set(t.chipW, t.chipH, 1);
@@ -598,7 +614,8 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
         t.labelMesh.scale.set(tl.w, tl.h, 1);
       });
 
-      const footerY = lastBottom + 240;
+      const lastBottom = Math.max(...colBottom) - rowGap;
+      const footerY = lastBottom + 200;
       drawFooter(footerY);
       pageHeight = footerY + 110;
       drawHeadline();
@@ -940,9 +957,17 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
         >
           <div
             ref={lightboxInnerRef}
-            className="w-full max-w-[1100px] flex flex-col gap-5"
+            className={`flex flex-col gap-5 ${
+              lightboxItem.format === "9:16" ? "w-full max-w-[460px]" : "w-full max-w-[1100px]"
+            }`}
           >
-            <div className="w-full max-h-[70vh] aspect-video rounded-[6px] overflow-hidden bg-[#141416]">
+            <div
+              className={`rounded-[6px] overflow-hidden bg-[#141416] mx-auto ${
+                lightboxItem.format === "9:16"
+                  ? "h-[72vh] aspect-[9/16] max-w-full"
+                  : "w-full max-h-[70vh] aspect-video"
+              }`}
+            >
               <video
                 ref={lightboxVideoRef}
                 src={lightboxItem.videoSrc}
