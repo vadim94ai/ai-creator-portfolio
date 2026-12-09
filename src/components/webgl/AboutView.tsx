@@ -303,23 +303,25 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       })
     );
 
-    const visorMat = enhanceBotMaterial(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x040405,
-        metalness: 0.3,
-        roughness: 0.12,
-        clearcoat: 1,
-        clearcoatRoughness: 0.04,
+    // Load Vadim's transparent 3D Simpsons head texture
+    const headTexLoader = new THREE.TextureLoader();
+    const simpsonsTex = headTexLoader.load("/simpsons-head.png");
+    simpsonsTex.colorSpace = THREE.SRGBColorSpace;
+    simpsonsTex.minFilter = THREE.LinearFilter;
+    simpsonsTex.magFilter = THREE.LinearFilter;
+
+    const simpsonsMat = enhanceBotMaterial(
+      new THREE.MeshStandardMaterial({
+        map: simpsonsTex,
+        transparent: true,
+        alphaTest: 0.08,
+        roughness: 0.35,
+        metalness: 0.08,
+        side: THREE.DoubleSide,
       })
     );
 
-    const eyeMat = enhanceBotMaterial(
-      new THREE.MeshBasicMaterial({
-        color: 0xf2f2ee,
-      })
-    );
-
-    // Build bot primitives
+    // Build curved 3D sculpted relief bust (558x889 aspect -> 1.52 x 2.42)
     const botRoot = new THREE.Group();
     const botAnimGroup = new THREE.Group();
     const botParts = new THREE.Group();
@@ -327,59 +329,41 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
     botRoot.add(botAnimGroup);
     scene.add(botRoot);
 
-    const headMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), chromeMat);
-    headMesh.scale.set(1.1, 1, 0.98);
+    const headW = 1.52;
+    const headH = 2.42;
+    const headGeo = new THREE.PlaneGeometry(headW, headH, 48, 48);
+    const posAttr = headGeo.attributes.position;
+    for (let i = 0; i < posAttr.count; i++) {
+      const vx = posAttr.getX(i) / (headW * 0.5);
+      const vy = posAttr.getY(i) / (headH * 0.5);
+      const r = Math.min(1, Math.hypot(vx, vy));
+      const zCurve = Math.cos(r * Math.PI * 0.5) * 0.34;
+      posAttr.setZ(i, zCurve);
+    }
+    headGeo.computeVertexNormals();
+
+    const headMesh = new THREE.Mesh(headGeo, simpsonsMat);
     botParts.add(headMesh);
 
-    const visorGeo = new THREE.SphereGeometry(
-      1,
-      48,
-      32,
-      Math.PI / 2 - 1.02,
-      2.04,
-      Math.PI / 2 - 0.5,
-      1.0
-    );
-    const visorMesh = new THREE.Mesh(visorGeo, visorMat);
-    visorMesh.scale.set(1.1 * 1.015, 1.015, 0.98 * 1.015);
-    botParts.add(visorMesh);
+    // Subtle directional + ambient lighting so the 3D curved Simpsons bust has rich depth
+    const ambLight = new THREE.AmbientLight(0xffffff, 1.35);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    keyLight.position.set(2.5, 4, 6);
+    const rimLight = new THREE.DirectionalLight(0x8fa0ff, 0.45);
+    rimLight.position.set(-4, 2, -3);
+    scene.add(ambLight, keyLight, rimLight);
 
-    const eyeGeo = new THREE.CapsuleGeometry(0.075, 0.2, 12, 16);
-    const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
-    leftEye.position.set(-0.3, 0.03, 0.97);
-    leftEye.scale.set(1, 1, 0.45);
-    const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
-    rightEye.position.set(0.3, 0.03, 0.97);
-    rightEye.scale.set(1, 1, 0.45);
-    botParts.add(leftEye, rightEye);
+    // Dummy eye refs so sleep/blink/recoil animations stay cleanly wired without errors
+    const leftEye = { scale: { y: 1 } };
+    const rightEye = { scale: { y: 1 } };
 
-    const antennaStem = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.022, 0.03, 0.42, 16),
-      chromeMat
-    );
-    antennaStem.position.set(0, 1.15, 0);
-    const antennaBall = new THREE.Mesh(new THREE.SphereGeometry(0.095, 24, 24), chromeMat);
-    antennaBall.position.set(0, 1.38, 0);
-    botParts.add(antennaStem, antennaBall);
-
-    const earTorusGeo = new THREE.TorusGeometry(0.2, 0.065, 16, 32);
-    const earCapGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.1, 24);
-    [-1, 1].forEach((dir) => {
-      const ear = new THREE.Mesh(earTorusGeo, chromeMat);
-      ear.position.set(dir * 1.1, 0, 0);
-      ear.rotation.y = Math.PI / 2;
-      const cap = new THREE.Mesh(earCapGeo, visorMat);
-      cap.position.set(dir * 1.12, 0, 0);
-      cap.rotation.z = Math.PI / 2;
-      botParts.add(ear, cap);
-    });
-
-    const haloMesh = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.05, 16, 48), chromeMat);
-    haloMesh.position.set(0, -1.28, 0);
+    // Spinning chrome halo floating beneath the Simpsons bust
+    const haloMesh = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.04, 16, 48), chromeMat);
+    haloMesh.position.set(0, -1.32, 0);
     haloMesh.rotation.x = 0.92 * (Math.PI / 2);
     botParts.add(haloMesh);
 
-    // Centre bot on its bounding box
+    // Centre bust on its bounding box
     const box = new THREE.Box3().setFromObject(botParts);
     const boxCenter = new THREE.Vector3();
     const boxSize = new THREE.Vector3();
@@ -393,8 +377,8 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
     const updateBotScale = () => {
       const dist = camera.position.z - botRoot.position.z; // 14
       const visH = 2 * dist * Math.tan((22.5 * Math.PI) / 180);
-      const scaleMult = width <= 1024 ? 0.85 : width <= 1440 ? 0.9 : 1;
-      const targetPx = 200 * scaleMult;
+      const scaleMult = width <= 1024 ? 0.85 : width <= 1440 ? 0.92 : 1;
+      const targetPx = 235 * scaleMult;
       const targetWorldH = (targetPx / height) * visH;
       const s = targetWorldH / botNativeHeight;
       botRoot.scale.setScalar(s);
@@ -544,9 +528,9 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
         hctx.clearRect(0, 0, width, height);
         let fs = isPhone ? 42 : isTablet ? 58 : 72;
         const rawLines = [
-          "Я создаю визуальные миры",
-          "на стыке искусства и технологий,",
-          "говоря на языке будущего",
+          "Снимаю рекламу",
+          "без съёмочной площадки",
+          "в нейросетях",
         ];
         // Shrink to fit width
         hctx.font = `300 ${fs}px ${serif}`;
@@ -583,8 +567,8 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
         const subY = startY + (rawLines.length - 1) * lineStep + 56;
         const subFs = isPhone ? 12 : 14;
         hctx.font = `500 ${subFs}px ${sans}`;
-        const subPrefix = "Сейчас в ";
-        const subStudio = "Cosmos® Studio";
+        const subPrefix = "Вадим Спирин · ";
+        const subStudio = "AI Видеопродакшн";
         const wPre = hctx.measureText(subPrefix).width;
         const wStu = hctx.measureText(subStudio).width;
         const sx = width / 2 - (wPre + wStu) / 2;
@@ -642,81 +626,82 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
           kind: "paragraph",
           side: "top",
           head: "Обо мне",
-          body: "Используя генеративные сети, я помогаю брендам говорить на языке будущего.",
+          body: "Я Вадим Спирин. Сценарий, кадры, движение камеры, голос и музыка рождаются в нейросетях, а в цельный ролик их собираю я.",
         },
         {
           kind: "list",
           side: "bottom",
-          head: "Услуги & Навыки",
+          head: "Инструменты",
           items: [
-            "ИИ Генерация Контента",
-            "Motion & Видео",
-            "Креативный Код",
-            "Арт-дирекшн & 3D",
+            "Midjourney · Flux · ComfyUI",
+            "Runway · Kling · Luma · Veo",
+            "HeyGen · ElevenLabs · Suno",
+            "Монтаж · Звук · Цвет",
           ],
         },
         {
           kind: "chapter",
           side: "top",
-          head: "Процесс  ·  01–02",
+          head: "Подход  ·  01",
           num: "I",
-          body: "Концепт, мудборды и промпт-инжиниринг. Находим точный визуальный язык под задачу.",
+          body: "Мне важно, чтобы зритель запомнил продукт, а не ИИ. Держу героев узнаваемыми от кадра к кадру и чищу артефакты вручную.",
         },
         {
           kind: "quote",
           side: "bottom",
-          quote: "«Невероятный уровень детализации. Видео выглядят так, будто их снимали на RED в Голливуде.»",
-          author: "— Михаил В., Creative Director",
+          quote: "«Визуализация уровня съёмки от 150 000 ₽ на нейросетях в 2–3 раза дешевле и в разы быстрее.»",
+          author: "— Полный цикл в одних руках",
         },
         {
           kind: "stats",
           side: "top",
-          head: "В цифрах",
+          head: "Форматы и цены",
           rows: [
-            ["50+", "Проектов"],
-            ["05", "Лет опыта"],
-            ["100", "Довольных клиентов"],
+            ["от 3 000 ₽", "Быстрые Reels и Shorts"],
+            ["от 25 000 ₽", "Креативное промо 15–30с"],
+            ["от 100 000 ₽", "Киноролик 2K/4K"],
           ],
         },
         {
           kind: "paragraph",
           side: "bottom",
-          head: "Анимация & Рендер",
-          body: "Оживляем статику, настраиваем физику движения, свет, визуальные эффекты и цветокоррекцию.",
+          head: "Этапы работы",
+          body: "Бриф и ТЗ → Договор 50% → Стартовые кадры → Анимация и сборка → Озвучка и звук → Правки → Передача файлов.",
         },
         {
           kind: "chapter",
           side: "top",
-          head: "Процесс  ·  03–04",
+          head: "Условия  ·  02",
           num: "II",
-          body: "Работа с ИИ на стыке магии и технологий. Прозрачный процесс и результат выше ожиданий.",
+          body: "Предоплата 50% до старта, 3 рабочих дня на приёмку. Технические правки включены, исключительные права — ваши.",
         },
         {
           kind: "list",
           side: "bottom",
-          head: "Отзывы клиентов",
+          head: "Что входит",
           items: [
-            "Михаил В. · Creative Director",
-            "Анна С. · Founder & CEO",
-            "Денис Р. · Tech Lead",
-            "Елена К. · Marketing Head",
+            "Сценарий и концепт",
+            "Стартовые кадры и липсинк",
+            "Анимация, монтаж и цвет",
+            "Озвучка и саунд-дизайн",
           ],
         },
         {
           kind: "quote",
           side: "top",
-          quote: "«Дизайн получился чистым, минималистичным и с шикарными микро-анимациями.»",
-          author: "— Денис Р., Tech Lead",
+          quote: "«Пишите с задачей, даже если пока есть только идея.»",
+          author: "— Вадим Спирин",
         },
         {
           kind: "links",
           side: "bottom",
           head: "Контакты",
           links: [
-            { text: "Написать в Telegram →", href: BRAND.telegramUrl, trackType: "telegram" },
+            { text: "Telegram @vad1msp →", href: BRAND.telegramUrl, trackType: "telegram" },
+            { text: "WhatsApp →", href: BRAND.whatsappUrl, trackType: "whatsapp" },
             { text: "Instagram @vadim__spirin →", href: BRAND.instagramUrl, trackType: "instagram" },
+            { text: "vadim94ai@gmail.com →", href: BRAND.emailUrl, trackType: "email" },
             { text: "Смотреть все работы →", route: "projects" },
-            { text: "Готов обсудить ваш проект", muted: true },
           ],
         },
       ];
@@ -1313,8 +1298,9 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       bgTarget.dispose();
       envRT.dispose();
       chromeMat.dispose();
-      visorMat.dispose();
-      eyeMat.dispose();
+      simpsonsMat.dispose();
+      simpsonsTex.dispose();
+      headGeo.dispose();
       lensMat.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {

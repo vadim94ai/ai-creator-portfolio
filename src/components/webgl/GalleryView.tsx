@@ -7,6 +7,7 @@ import { BRAND, GALLERY_ITEMS, type ProjectItem } from "@/data/portfolioData";
 
 import {
   getPooledVideo,
+  onPooledStillReady,
   onPooledVideoReady,
   type PooledVideo,
 } from "./videoPool";
@@ -154,10 +155,11 @@ export default function GalleryView({
         Math.sin(angle) * r
       );
 
-      const pooled = getPooledVideo(item.videoSrc);
+      const pooled = getPooledVideo(item.videoSrc, item.poster, true);
+      const initialMap = pooled.texture || pooled.stillTexture || null;
       const mat = new THREE.MeshBasicMaterial({
-        color: pooled.texture ? 0xffffff : 0x1b1b1d,
-        map: pooled.texture || null,
+        color: initialMap ? 0xffffff : 0x1b1b1d,
+        map: initialMap,
         transparent: true,
         opacity: reduced ? 1 : 0,
         side: THREE.DoubleSide,
@@ -173,12 +175,22 @@ export default function GalleryView({
         index: i,
         sphereUnit,
         pooled,
-        hasMedia: pooled.ready,
+        hasMedia: pooled.ready || pooled.stillReady,
         aspect: pooled.aspect,
         introPos: new THREE.Vector3(),
         introScale: 0.01,
         introOpacity: reduced ? 1 : 0,
       };
+
+      onPooledStillReady(pooled, () => {
+        entry.hasMedia = true;
+        entry.aspect = pooled.aspect;
+        if (!pooled.texture && pooled.stillTexture) {
+          mat.map = pooled.stillTexture;
+          mat.color.setHex(0xffffff);
+          mat.needsUpdate = true;
+        }
+      });
 
       onPooledVideoReady(pooled, () => {
         entry.hasMedia = true;

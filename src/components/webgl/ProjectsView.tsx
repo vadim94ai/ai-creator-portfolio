@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import gsap from "gsap";
 import { PROJECTS_ITEMS, type ProjectItem } from "@/data/portfolioData";
-import { getPooledVideo, onPooledVideoReady } from "./videoPool";
+import { getPooledVideo, onPooledStillReady, onPooledVideoReady } from "./videoPool";
 
 interface ProjectsViewProps {
   active: boolean;
@@ -415,12 +415,12 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
       footCtx.textBaseline = "middle";
       if (isPhone) {
         footCtx.textAlign = "left";
-        footCtx.fillText("Cosmos Portfolio", 0, ch / 2);
+        footCtx.fillText("Вадим Спирин", 0, ch / 2);
         footCtx.textAlign = "right";
-        footCtx.fillText("Индекс 2021–2026", cw, ch / 2);
+        footCtx.fillText("Индекс работ 2026", cw, ch / 2);
       } else {
         footCtx.textAlign = "center";
-        footCtx.fillText("Cosmos Portfolio — Индекс 2021–2026", cw / 2, ch / 2);
+        footCtx.fillText("Вадим Спирин — Индекс работ 2026", cw / 2, ch / 2);
       }
       footMesh.scale.set(cw, ch, 1);
       footMesh.position.set(width / 2, -yPos, 0);
@@ -692,8 +692,18 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
       if (t.loaded) return;
       t.loaded = true;
 
-      const pooled = getPooledVideo(t.item.videoSrc);
+      const pooled = getPooledVideo(t.item.videoSrc, t.item.poster, false);
       t.video = pooled.video;
+
+      onPooledStillReady(pooled, () => {
+        if (pooled.stillTexture) {
+          t.stillTex = pooled.stillTexture;
+          t.tileUniforms.uTex.value = pooled.stillTexture;
+          t.chipUniforms.uTex.value = pooled.stillTexture;
+          gsap.to(t.tileUniforms.uReveal, { value: 1, duration: 0.8, ease: "power2.out" });
+          gsap.to(t.chipUniforms.uReveal, { value: 1, duration: 0.8, ease: "power2.out" });
+        }
+      });
 
       onPooledVideoReady(pooled, () => {
         const still = pooled.stillTexture || pooled.texture || blankTex;
@@ -704,8 +714,10 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
         t.tileUniforms.uTex2.value = vidTex;
         t.chipUniforms.uTex.value = still;
         t.chipUniforms.uTex2.value = vidTex;
-        gsap.to(t.tileUniforms.uReveal, { value: 1, duration: 0.8, ease: "power2.out" });
-        gsap.to(t.chipUniforms.uReveal, { value: 1, duration: 0.8, ease: "power2.out" });
+        if (t.tileUniforms.uReveal.value < 0.01) {
+          gsap.to(t.tileUniforms.uReveal, { value: 1, duration: 0.8, ease: "power2.out" });
+          gsap.to(t.chipUniforms.uReveal, { value: 1, duration: 0.8, ease: "power2.out" });
+        }
       });
     };
 

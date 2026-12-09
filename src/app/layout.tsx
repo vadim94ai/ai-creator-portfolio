@@ -42,21 +42,21 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://cosmos-creator.vercel.app"),
-  title: "COSMOS — AI Creator & Visual Artist",
+  title: "Вадим Спирин — AI-режиссёр & Видеопродакшн",
   description:
-    "Портфолио ИИ-креатора. Генеративный арт, видео и визуальные исследования. Интерактивная WebGL-галерея, индекс проектов и студия.",
+    "Снимаю рекламу без съёмочной площадки: сценарий, кадры, движение камеры, голос и музыка в нейросетях. Интерактивное WebGL-портфолио.",
   openGraph: {
-    title: "COSMOS — AI Creator Portfolio",
+    title: "Вадим Спирин — AI Видеопродакшн",
     description:
-      "Портфолио ИИ-креатора. Генеративный арт, видео и визуальные исследования.",
+      "Рекламные ролики для брендов и бизнеса без съёмочной площадки. Интерактивная WebGL-галерея и шоурил.",
     url: "https://cosmos-creator.vercel.app",
-    siteName: "COSMOS",
+    siteName: "VS.AI",
     images: [
       {
-        url: "/og-image.jpg",
+        url: "/media/showreel.webp",
         width: 1200,
         height: 630,
-        alt: "COSMOS Portfolio",
+        alt: "Вадим Спирин — AI Видеопродакшн",
       },
     ],
     locale: "ru_RU",
@@ -64,9 +64,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "COSMOS — AI Creator Portfolio",
-    description: "Портфолио ИИ-креатора.",
-    images: ["/og-image.jpg"],
+    title: "Вадим Спирин — AI Видеопродакшн",
+    description: "Реклама без съёмочной площадки в нейросетях.",
+    images: ["/media/showreel.webp"],
   },
 };
 
