@@ -297,31 +297,53 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
 
     const chromeMat = enhanceBotMaterial(
       new THREE.MeshPhysicalMaterial({
-        color: 0xffffff,
-        metalness: 1,
-        roughness: 0.07,
+        color: 0xe6e8ec,
+        metalness: 0.95,
+        roughness: 0.1,
       })
     );
 
-    // Load Vadim's transparent 3D Simpsons head texture
-    const headTexLoader = new THREE.TextureLoader();
-    const simpsonsTex = headTexLoader.load("/simpsons-head.png");
-    simpsonsTex.colorSpace = THREE.SRGBColorSpace;
-    simpsonsTex.minFilter = THREE.LinearFilter;
-    simpsonsTex.magFilter = THREE.LinearFilter;
+    const skinMat = enhanceBotMaterial(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xf6cf38,
+        roughness: 0.42,
+        metalness: 0.02,
+        clearcoat: 0.08,
+        clearcoatRoughness: 0.45,
+      })
+    );
 
-    const simpsonsMat = enhanceBotMaterial(
+    const hairMat = enhanceBotMaterial(
       new THREE.MeshStandardMaterial({
-        map: simpsonsTex,
-        transparent: true,
-        alphaTest: 0.08,
-        roughness: 0.35,
-        metalness: 0.08,
-        side: THREE.DoubleSide,
+        color: 0x6a4834,
+        roughness: 0.58,
+        metalness: 0.04,
       })
     );
 
-    // Build curved 3D sculpted relief bust (558x889 aspect -> 1.52 x 2.42)
+    const eyeWhiteMat = enhanceBotMaterial(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xf9f9f7,
+        roughness: 0.14,
+        metalness: 0.0,
+        clearcoat: 0.7,
+        clearcoatRoughness: 0.08,
+      })
+    );
+
+    const pupilMat = enhanceBotMaterial(
+      new THREE.MeshBasicMaterial({
+        color: 0x0a0a0c,
+      })
+    );
+
+    const catchlightMat = enhanceBotMaterial(
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+      })
+    );
+
+    // Build true 360-degree 3D sculpted Simpsons bust of Vadim
     const botRoot = new THREE.Group();
     const botAnimGroup = new THREE.Group();
     const botParts = new THREE.Group();
@@ -329,37 +351,221 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
     botRoot.add(botAnimGroup);
     scene.add(botRoot);
 
-    const headW = 1.52;
-    const headH = 2.42;
-    const headGeo = new THREE.PlaneGeometry(headW, headH, 48, 48);
-    const posAttr = headGeo.attributes.position;
-    for (let i = 0; i < posAttr.count; i++) {
-      const vx = posAttr.getX(i) / (headW * 0.5);
-      const vy = posAttr.getY(i) / (headH * 0.5);
-      const r = Math.min(1, Math.hypot(vx, vy));
-      const zCurve = Math.cos(r * Math.PI * 0.5) * 0.34;
-      posAttr.setZ(i, zCurve);
+    // 1. Cranium + face + jaw + neck + rounded bust base
+    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.84, 48, 36), skinMat);
+    cranium.scale.set(0.96, 1.12, 0.94);
+    cranium.position.set(0, 0.18, 0);
+    botParts.add(cranium);
+
+    const lowerFace = new THREE.Mesh(new THREE.SphereGeometry(0.72, 40, 32), skinMat);
+    lowerFace.scale.set(0.92, 0.92, 0.9);
+    lowerFace.position.set(0, -0.32, 0.06);
+    botParts.add(lowerFace);
+
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.48, 0.62, 32), skinMat);
+    neck.position.set(0, -0.92, -0.02);
+    botParts.add(neck);
+
+    const bustBase = new THREE.Mesh(new THREE.SphereGeometry(0.68, 36, 24), skinMat);
+    bustBase.scale.set(1.06, 0.42, 0.78);
+    bustBase.position.set(0, -1.24, 0.0);
+    botParts.add(bustBase);
+
+    // Silver chain around the bust collar (24 metallic links)
+    const linkGeo = new THREE.TorusGeometry(0.036, 0.014, 8, 16);
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const link = new THREE.Mesh(linkGeo, chromeMat);
+      const rx = 0.56;
+      const rz = 0.46;
+      link.position.set(
+        Math.sin(a) * rx,
+        -1.13 - Math.cos(a) * 0.14,
+        Math.cos(a) * rz + 0.04
+      );
+      link.rotation.y = a;
+      link.rotation.x = i % 2 === 0 ? 0.5 : -0.5;
+      botParts.add(link);
     }
-    headGeo.computeVertexNormals();
 
-    const headMesh = new THREE.Mesh(headGeo, simpsonsMat);
-    botParts.add(headMesh);
+    // 2. Nose & Ears (classic rounded Simpsons proportions)
+    const nose = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.18, 12, 20), skinMat);
+    nose.rotation.x = Math.PI / 2 - 0.18;
+    nose.position.set(0, -0.08, 0.82);
+    botParts.add(nose);
 
-    // Subtle directional + ambient lighting so the 3D curved Simpsons bust has rich depth
-    const ambLight = new THREE.AmbientLight(0xffffff, 1.35);
-    const keyLight = new THREE.DirectionalLight(0xffffff, 0.9);
-    keyLight.position.set(2.5, 4, 6);
-    const rimLight = new THREE.DirectionalLight(0x8fa0ff, 0.45);
-    rimLight.position.set(-4, 2, -3);
-    scene.add(ambLight, keyLight, rimLight);
+    const earGeo = new THREE.SphereGeometry(0.19, 24, 20);
+    [-1, 1].forEach((dir) => {
+      const ear = new THREE.Mesh(earGeo, skinMat);
+      ear.scale.set(0.52, 1.15, 0.78);
+      ear.position.set(dir * 0.82, -0.02, -0.02);
+      ear.rotation.z = dir * -0.12;
+      botParts.add(ear);
+    });
 
-    // Dummy eye refs so sleep/blink/recoil animations stay cleanly wired without errors
-    const leftEye = { scale: { y: 1 } };
-    const rightEye = { scale: { y: 1 } };
+    // 3. Living 3D Eyeballs + tracking pupils + real 3D blinking eyelids
+    const eyeballGeo = new THREE.SphereGeometry(0.23, 32, 24);
+    const pupilGeo = new THREE.SphereGeometry(0.064, 20, 16);
+    const catchGeo = new THREE.SphereGeometry(0.02, 12, 12);
+    const eyelidGeo = new THREE.SphereGeometry(
+      0.246,
+      28,
+      18,
+      0,
+      Math.PI * 2,
+      0,
+      Math.PI * 0.54
+    );
 
-    // Spinning chrome halo floating beneath the Simpsons bust
+    const createLivingEye = (side: -1 | 1) => {
+      const socket = new THREE.Group();
+      socket.position.set(side * 0.25, 0.14, 0.68);
+
+      const ballGroup = new THREE.Group();
+      const sclera = new THREE.Mesh(eyeballGeo, eyeWhiteMat);
+      ballGroup.add(sclera);
+
+      const pupil = new THREE.Mesh(pupilGeo, pupilMat);
+      pupil.scale.set(1, 1, 0.45);
+      pupil.position.set(0, 0, 0.218);
+      ballGroup.add(pupil);
+
+      const catchlight = new THREE.Mesh(catchGeo, catchlightMat);
+      catchlight.position.set(0.04, 0.045, 0.228);
+      ballGroup.add(catchlight);
+
+      socket.add(ballGroup);
+
+      // Upper 3D eyelid: rotation.x = -1.25 (open) -> 0.08 (closed)
+      const topLid = new THREE.Mesh(eyelidGeo, skinMat);
+      topLid.rotation.x = -1.25;
+      socket.add(topLid);
+
+      // Lower subtle eyelid rim
+      const botLid = new THREE.Mesh(eyelidGeo, skinMat);
+      botLid.rotation.x = Math.PI + 1.38;
+      socket.add(botLid);
+
+      botParts.add(socket);
+      return { ballGroup, topLid };
+    };
+
+    const leftEyeObj = createLivingEye(-1);
+    const rightEyeObj = createLivingEye(1);
+
+    // 4. Sculpted Brown Eyebrows
+    const browGeo = new THREE.CapsuleGeometry(0.055, 0.26, 10, 16);
+    const leftBrow = new THREE.Mesh(browGeo, hairMat);
+    leftBrow.rotation.z = Math.PI / 2 - 0.12;
+    leftBrow.position.set(-0.27, 0.43, 0.74);
+    const rightBrow = new THREE.Mesh(browGeo, hairMat);
+    rightBrow.rotation.z = Math.PI / 2 + 0.12;
+    rightBrow.position.set(0.27, 0.43, 0.74);
+    botParts.add(leftBrow, rightBrow);
+
+    // 5. Sculpted 3D Mustache, Smile & Full Contoured Beard
+    const stacheGeo = new THREE.CapsuleGeometry(0.075, 0.2, 10, 16);
+    [-1, 1].forEach((dir) => {
+      const stache = new THREE.Mesh(stacheGeo, hairMat);
+      stache.position.set(dir * 0.15, -0.32, 0.72);
+      stache.rotation.z = Math.PI / 2 - dir * 0.24;
+      stache.rotation.y = dir * -0.25;
+      botParts.add(stache);
+    });
+
+    // Subtle smile lip peeking cleanly under mustache
+    const smile = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.022, 10, 20, Math.PI), skinMat);
+    smile.position.set(0, -0.37, 0.71);
+    smile.rotation.z = Math.PI;
+    botParts.add(smile);
+
+    // Contoured 3D beard wrapping chin, jawline, and cheeks
+    const beardGeo = new THREE.SphereGeometry(0.2, 20, 16);
+    const beardPoints: Array<[number, number, number, number, number, number]> = [
+      // chin & soul patch
+      [0, -0.68, 0.56, 1.35, 1.15, 1.0],
+      [0, -0.52, 0.68, 0.65, 0.55, 0.55],
+      [0, -0.78, 0.36, 1.45, 0.85, 1.1],
+      // left & right jaw wrap
+      [-0.28, -0.64, 0.5, 1.1, 1.0, 0.95],
+      [0.28, -0.64, 0.5, 1.1, 1.0, 0.95],
+      [-0.48, -0.52, 0.38, 0.95, 1.05, 0.95],
+      [0.48, -0.52, 0.38, 0.95, 1.05, 0.95],
+      [-0.64, -0.34, 0.24, 0.72, 1.1, 0.85],
+      [0.64, -0.34, 0.24, 0.72, 1.1, 0.85],
+      [-0.72, -0.14, 0.12, 0.52, 0.95, 0.75],
+      [0.72, -0.14, 0.12, 0.52, 0.95, 0.75],
+    ];
+    beardPoints.forEach(([x, y, z, sx, sy, sz]) => {
+      const b = new THREE.Mesh(beardGeo, hairMat);
+      b.position.set(x, y, z);
+      b.scale.set(sx, sy, sz);
+      botParts.add(b);
+    });
+
+    // 6. Full 360-degree Sculpted Wavy Brown Hair (top, sides, and back!)
+    const hairBase = new THREE.Mesh(new THREE.SphereGeometry(0.87, 40, 32), hairMat);
+    hairBase.scale.set(1.02, 1.06, 1.02);
+    hairBase.position.set(0, 0.28, -0.14);
+    botParts.add(hairBase);
+
+    // Sculpted wavy hair tufts across hairline, sides, crown & back
+    const lockGeo = new THREE.CapsuleGeometry(0.14, 0.34, 10, 16);
+    const hairLocks: Array<[number, number, number, number, number, number]> = [
+      // Front hairline swept waves
+      [0, 1.04, 0.42, 0.4, 0, 1.25],
+      [-0.32, 0.96, 0.44, 0.35, -0.3, 0.95],
+      [0.32, 0.96, 0.44, 0.35, 0.3, -0.95],
+      [-0.58, 0.76, 0.34, 0.2, -0.5, 0.55],
+      [0.58, 0.76, 0.34, 0.2, 0.5, -0.55],
+      // Left & right wavy side curls
+      [-0.84, 0.48, 0.1, 0.1, -0.3, 0.28],
+      [0.84, 0.48, 0.1, 0.1, 0.3, -0.28],
+      [-0.9, 0.18, -0.08, 0.15, -0.2, 0.35],
+      [0.9, 0.18, -0.08, 0.15, 0.2, -0.35],
+      [-0.84, -0.14, -0.22, 0.25, -0.2, 0.45],
+      [0.84, -0.14, -0.22, 0.25, 0.2, -0.45],
+      // Crown & back 360 volume waves
+      [0, 1.12, 0.04, 0.85, 0, 1.4],
+      [-0.42, 1.02, -0.22, 0.7, -0.4, 0.8],
+      [0.42, 1.02, -0.22, 0.7, 0.4, -0.8],
+      [0, 0.78, -0.74, -0.4, 0, 1.3],
+      [-0.48, 0.56, -0.68, -0.3, -0.4, 0.5],
+      [0.48, 0.56, -0.68, -0.3, 0.4, -0.5],
+      [0, 0.28, -0.86, -0.2, 0, 1.5],
+      [-0.44, 0.08, -0.76, -0.15, -0.3, 0.35],
+      [0.44, 0.08, -0.76, -0.15, 0.3, -0.35],
+      [0, -0.18, -0.76, -0.2, 0, 1.4],
+    ];
+    hairLocks.forEach(([x, y, z, rx, ry, rz]) => {
+      const lock = new THREE.Mesh(lockGeo, hairMat);
+      lock.position.set(x, y, z);
+      lock.rotation.set(rx, ry, rz);
+      botParts.add(lock);
+    });
+
+    // Studio lighting for crisp 3D vinyl toy shading
+    const ambLight = new THREE.AmbientLight(0xffffff, 0.75);
+    const keyLight = new THREE.DirectionalLight(0xfffaf0, 1.45);
+    keyLight.position.set(3, 5, 6);
+    const fillLight = new THREE.DirectionalLight(0xcbd5ff, 0.55);
+    fillLight.position.set(-5, 2, 3);
+    const rimLight = new THREE.DirectionalLight(0x6c7eff, 0.95);
+    rimLight.position.set(0, 3, -6);
+    scene.add(ambLight, keyLight, fillLight, rimLight);
+
+    // Eyelid controller (0 = wide open, 1 = fully closed)
+    const lidState = { closed: 0 };
+    const syncEyelids = () => {
+      const rot = THREE.MathUtils.lerp(-1.25, 0.08, lidState.closed);
+      leftEyeObj.topLid.rotation.x = rot;
+      rightEyeObj.topLid.rotation.x = rot;
+    };
+    syncEyelids();
+
+    // Spinning chrome halo floating beneath the bust
     const haloMesh = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.04, 16, 48), chromeMat);
-    haloMesh.position.set(0, -1.32, 0);
+    haloMesh.position.set(0, -1.58, 0);
     haloMesh.rotation.x = 0.92 * (Math.PI / 2);
     botParts.add(haloMesh);
 
@@ -378,7 +584,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       const dist = camera.position.z - botRoot.position.z; // 14
       const visH = 2 * dist * Math.tan((22.5 * Math.PI) / 180);
       const scaleMult = width <= 1024 ? 0.85 : width <= 1440 ? 0.92 : 1;
-      const targetPx = 235 * scaleMult;
+      const targetPx = 225 * scaleMult;
       const targetWorldH = (targetPx / height) * visH;
       const s = targetWorldH / botNativeHeight;
       botRoot.scale.setScalar(s);
@@ -877,26 +1083,52 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
         .to(shakeOffset, { y: 0, duration: 0.18, ease: "power2.out" });
     };
 
+    // Living eye gaze target (tracks cursor faster than head + subtle saccades)
+    const eyeTarget = { x: 0, y: 0 };
+    const eyeCurrent = { x: 0, y: 0 };
+    const saccadeOffset = { x: 0, y: 0 };
+    let saccadeTimeout = 0;
+    const scheduleSaccade = () => {
+      saccadeTimeout = window.setTimeout(() => {
+        if (activeRef.current && !isSleeping) {
+          gsap.to(saccadeOffset, {
+            x: (Math.random() - 0.5) * 0.14,
+            y: (Math.random() - 0.5) * 0.09,
+            duration: 0.18,
+            ease: "power2.out",
+          });
+        }
+        scheduleSaccade();
+      }, 1600 + Math.random() * 2200);
+    };
+    scheduleSaccade();
+
     const wakeBot = () => {
       lastActivity = performance.now();
       if (!isSleeping) return;
       isSleeping = false;
       gsap.to(floatState, { speed: 1, amp: 1, duration: 0.8, ease: "power2.out" });
-      gsap.to([leftEye.scale, rightEye.scale], { y: 1, duration: 0.25, ease: "power3.out" });
+      gsap.to(lidState, {
+        closed: 0,
+        duration: 0.25,
+        ease: "power3.out",
+        onUpdate: syncEyelids,
+      });
       triggerHeadShake();
     };
 
-    // Blink timer (3–5s)
+    // Real 3D eyelid blink every 3–5s
     let blinkTimeout = 0;
     const scheduleBlink = () => {
       blinkTimeout = window.setTimeout(() => {
         if (activeRef.current && !isSleeping && !isBursting) {
-          gsap.to([leftEye.scale, rightEye.scale], {
-            y: 0.1,
+          gsap.to(lidState, {
+            closed: 1,
             duration: 0.09,
             yoyo: true,
             repeat: 1,
             ease: "power2.inOut",
+            onUpdate: syncEyelids,
           });
         }
         scheduleBlink();
@@ -938,12 +1170,13 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       // Alternating hit reaction
       hitAlternator = !hitAlternator;
       if (hitAlternator) {
-        // Recoil
-        gsap.to([leftEye.scale, rightEye.scale], {
-          y: 0.2,
+        // Recoil + blink squint
+        gsap.to(lidState, {
+          closed: 0.85,
           duration: 0.12,
           yoyo: true,
           repeat: 1,
+          onUpdate: syncEyelids,
         });
         const tl = gsap.timeline({ onComplete: triggerHeadShake });
         tl.to(hitRotOffset, { x: -0.45, y: 0.18, duration: 0.16, ease: "power3.out" }).to(
@@ -1006,6 +1239,8 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
         rotTarget.x = THREE.MathUtils.clamp(ny, -0.62, 0.62);
         rotTarget.y = THREE.MathUtils.clamp(nx, -0.59, 0.59);
         rotTarget.z = 0.2 * nx;
+        eyeTarget.x = THREE.MathUtils.clamp(ny * 0.42, -0.35, 0.35);
+        eyeTarget.y = THREE.MathUtils.clamp(nx * 0.48, -0.42, 0.42);
       }
 
       if (isSwiping) {
@@ -1120,18 +1355,34 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       // Sleep check (30s idle, desktop, revealed)
       if (!isTouch && !isSleeping && botUniforms.uReveal.value >= 0.99 && now - lastActivity > 30000) {
         isSleeping = true;
-        gsap.to([leftEye.scale, rightEye.scale], { y: 0.2, duration: 1.1, ease: "power2.inOut" });
+        gsap.to(lidState, {
+          closed: 0.92,
+          duration: 1.1,
+          ease: "power2.inOut",
+          onUpdate: syncEyelids,
+        });
         gsap.to(rotTarget, { x: 0.42, y: 0, z: 0.12, duration: 1.4, ease: "power2.inOut" });
         gsap.to(floatState, { speed: 0.35, amp: 1.6, duration: 1.6, ease: "power2.inOut" });
       }
 
-      // Bot rotation & float
+      // Bot rotation, living eyes & float
       const easeF = 1 - Math.pow(1 - 0.08, 60 * dt);
+      const eyeEase = 1 - Math.pow(1 - 0.22, 60 * dt);
       if (!isBursting) {
         rotCurrent.x += (rotTarget.x - rotCurrent.x) * easeF;
         rotCurrent.y += (rotTarget.y - rotCurrent.y) * easeF;
         rotCurrent.z += (rotTarget.z - rotCurrent.z) * easeF;
       }
+
+      eyeCurrent.x += (eyeTarget.x + saccadeOffset.y - eyeCurrent.x) * eyeEase;
+      eyeCurrent.y += (eyeTarget.y + saccadeOffset.x - eyeCurrent.y) * eyeEase;
+      leftEyeObj.ballGroup.rotation.set(eyeCurrent.x, eyeCurrent.y, 0);
+      rightEyeObj.ballGroup.rotation.set(eyeCurrent.x, eyeCurrent.y, 0);
+
+      // Subtle eyebrow life following gaze
+      const browLift = -eyeCurrent.x * 0.08 + (hoverBotTarget > 0 ? 0.035 : 0);
+      leftBrow.position.y = 0.43 + browLift;
+      rightBrow.position.y = 0.43 + browLift;
 
       botAnimGroup.rotation.set(
         rotCurrent.x + hitRotOffset.x,
@@ -1288,6 +1539,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
     return () => {
       cancelAnimationFrame(rafId);
       window.clearTimeout(blinkTimeout);
+      window.clearTimeout(saccadeTimeout);
       window.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointerup", onPointerUp);
@@ -1298,9 +1550,11 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       bgTarget.dispose();
       envRT.dispose();
       chromeMat.dispose();
-      simpsonsMat.dispose();
-      simpsonsTex.dispose();
-      headGeo.dispose();
+      skinMat.dispose();
+      hairMat.dispose();
+      eyeWhiteMat.dispose();
+      pupilMat.dispose();
+      catchlightMat.dispose();
       lensMat.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
