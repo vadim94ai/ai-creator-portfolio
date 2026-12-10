@@ -40,8 +40,6 @@ export default function GalleryView({
   onRevealDock,
 }: GalleryViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const leftLabelRef = useRef<HTMLSpanElement>(null);
-  const rightLabelRef = useRef<HTMLSpanElement>(null);
   const counterWrapRef = useRef<HTMLDivElement>(null);
   const counterNumRef = useRef<HTMLSpanElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
@@ -326,19 +324,11 @@ export default function GalleryView({
     // Intro sequence
     const introTimers: number[] = [];
     if (reduced) {
-      if (leftLabelRef.current) gsap.set(leftLabelRef.current, { yPercent: 0 });
-      if (rightLabelRef.current) gsap.set(rightLabelRef.current, { yPercent: 0 });
       if (hintRef.current) gsap.set(hintRef.current, { opacity: 1 });
       setHeroReady(true);
       onRevealDock();
     } else {
       gsap.to(wmMat, { opacity: 1, duration: 0.6, delay: 0.2, ease: "power2.out" });
-      const labels = [leftLabelRef.current, rightLabelRef.current].filter(Boolean);
-      gsap.fromTo(
-        labels,
-        { yPercent: 100 },
-        { yPercent: 0, duration: 0.9, stagger: 0.07, delay: 0.5, ease: "expo.out" }
-      );
       if (counterWrapRef.current) {
         gsap.fromTo(
           counterWrapRef.current,
@@ -435,12 +425,6 @@ export default function GalleryView({
                   phase = "collapse";
                   const { centerScale } = getLayout();
                   gsap.to(wmMat, { opacity: 0, duration: 0.75, ease: "power2.inOut" });
-                  gsap.to(labels, {
-                    yPercent: -100,
-                    duration: 0.7,
-                    stagger: 0.05,
-                    ease: "power2.inOut",
-                  });
 
                   for (let i = 0; i < 10; i++) {
                     const e = entries[i];
@@ -476,11 +460,6 @@ export default function GalleryView({
                           phase = "sphere";
                         },
                       });
-                      gsap.fromTo(
-                        labels,
-                        { yPercent: 100 },
-                        { yPercent: 0, duration: 0.9, stagger: 0.07, ease: "expo.out" }
-                      );
                       if (hintRef.current) {
                         gsap.fromTo(
                           hintRef.current,
@@ -883,24 +862,6 @@ export default function GalleryView({
             </sup>
           </span>
         </h1>
-      </div>
-
-      {/* Side labels (hidden <=1024px) */}
-      <div className="hidden lg:block fixed left-[9%] top-1/2 -translate-y-1/2 overflow-hidden pointer-events-none z-20">
-        <span
-          ref={leftLabelRef}
-          className="block font-sans-custom text-[13px] text-[#ededeb]"
-        >
-          {BRAND.creatorName}
-        </span>
-      </div>
-      <div className="hidden lg:block fixed right-[9%] top-1/2 -translate-y-1/2 overflow-hidden pointer-events-none z-20">
-        <span
-          ref={rightLabelRef}
-          className="block font-sans-custom text-[13px] text-[#ededeb]"
-        >
-          {BRAND.role}
-        </span>
       </div>
 
       {/* Intro Counter */}
