@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import gsap from "gsap";
 import { BRAND } from "@/data/portfolioData";
@@ -11,6 +11,8 @@ interface AboutViewProps {
   active: boolean;
   onNavigate: (view: ViewName) => void;
 }
+
+type AvatarState = "idle" | "hover" | "click" | "usp";
 
 const LENS_VERT = `
 varying vec2 vLocalPos;
@@ -50,7 +52,6 @@ void main() {
 
   vec2 baseUv = clamp(screenUv + toCenter * (zoomPull + rimPull), 0.001, 0.999);
 
-  // Chromatic dispersion from nd 0.6 (8 samples)
   float dispMask = smoothstep(0.6, 1.0, nd) * distFade;
   float dispAmt = 1.64 * 0.004 * dispMask;
   vec2 dir = length(toCenter) > 0.0001 ? normalize(toCenter) : vec2(0.0, 1.0);
@@ -71,11 +72,10 @@ void main() {
   }
   vec3 col = bgSum / max(wSum, vec3(0.0001));
 
-  // White nova + #252ba7 rings + thin white rim
   float novaSize = 4.0 * 11.0 * 0.003;
   float nova = exp(-(nd * nd) / max(0.0001, novaSize)) * (0.285 * (11.0 / 17.0) * 1.15);
 
-  vec3 blueCol = vec3(0.145, 0.169, 0.655); // #252ba7
+  vec3 blueCol = vec3(0.145, 0.169, 0.655);
   float ring1 = exp(-pow((nd - 0.49) / 0.08, 2.0)) * (0.9 * (11.0 / 17.0) * 1.8);
   float aura = exp(-pow((nd - 0.49) / 0.24, 2.0)) * 0.22;
   float whiteRim = exp(-pow((nd - 0.483) / 0.012, 2.0)) * 0.55;
@@ -91,17 +91,15 @@ void main() {
 
 interface LineItem {
   mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-  baseX: number; // px from track origin
-  baseY: number; // px from vertical centre (+ up, - down)
+  baseX: number;
+  baseY: number;
   wPx: number;
   hPx: number;
   side: "top" | "bottom";
-  shift: number; // current magnetic vertical shift in world units
+  shift: number;
   href?: string;
   route?: ViewName;
   trackType?: string;
-  baseOpacity: number;
-  hoverOpacity: number;
 }
 
 interface TrackBlock {
@@ -112,29 +110,131 @@ interface TrackBlock {
 export default function AboutView({ active, onNavigate }: AboutViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
+  const avatarWrapRef = useRef<HTMLDivElement>(null);
+  const avatarTiltRef = useRef<HTMLDivElement>(null);
+
+  const idleVideoRef = useRef<HTMLVideoElement>(null);
+  const hoverVideoRef = useRef<HTMLVideoElement>(null);
+  const clickVideoRef = useRef<HTMLVideoElement>(null);
+  const uspVideoRef = useRef<HTMLVideoElement>(null);
+
   const activeRef = useRef(active);
   activeRef.current = active;
   const onNavigateRef = useRef(onNavigate);
   onNavigateRef.current = onNavigate;
 
-  const visitCountRef = useRef(0);
-  const revealTriggerRef = useRef<((delay: number) => void) | null>(null);
+  const triggerBurstRef = useRef<() => void>(() => {});
+  const [avatarVisible, setAvatarVisible] = useState(false);
+  const [avatarState, setAvatarState] = useState<AvatarState>("idle");
+  const avatarStateRef = useRef<AvatarState>("idle");
+  avatarStateRef.current = avatarState;
 
-  useEffect(() => {
-    if (active) {
-      visitCountRef.current += 1;
-      if (visitCountRef.current > 1 && revealTriggerRef.current) {
-        revealTriggerRef.current(0.45);
+  const stopAllTransient = useCallback(() => {
+    [hoverVideoRef.current, clickVideoRef.current, uspVideoRef.current].forEach((v) => {
+      if (v) {
+        v.pause();
+        v.currentTime = 0;
       }
+    });
+    if (uspVideoRef.current) uspVideoRef.current.muted = true;
+    setAvatarState("idle");
+  }, []);
+
+  // Pause audio if user leaves About tab
+  useEffect(() => {
+    if (!active) {
+      stopAllTransient();
+    } else {
+      idleVideoRef.current?.play().catch(() => {});
     }
-  }, [active]);
+  }, [active, stopAllTransient]);
+
+  const playHoverState = useCallback(() => {
+    if (avatarStateRef.current === "usp" || avatarStateRef.current === "click") return;
+    const v = hoverVideoRef.current;
+    if (!v) return;
+    v.currentTime = 0;
+    v.play().catch(() => {});
+    setAvatarState("hover");
+  }, []);
+
+  const leaveHoverState = useCallback(() => {
+    if (avatarStateRef.current === "hover") {
+      hoverVideoRef.current?.pause();
+      setAvatarState("idle");
+    }
+  }, []);
+
+  const playClickState = useCallback(() => {
+    if (avatarStateRef.current === "usp") {
+      stopAllTransient();
+      return;
+    }
+    triggerBurstRef.current();
+    const v = clickVideoRef.current;
+    if (!v) return;
+    hoverVideoRef.current?.pause();
+    v.currentTime = 0;
+    v.play().catch(() => {});
+    setAvatarState("click");
+    trackEvent("avatar_click", { action: "reaction" });
+  }, [stopAllTransient]);
+
+  const toggleUspSpeech = useCallback(() => {
+    if (avatarStateRef.current === "usp") {
+      stopAllTransient();
+      return;
+    }
+    const v = uspVideoRef.current;
+    if (!v) return;
+    hoverVideoRef.current?.pause();
+    clickVideoRef.current?.pause();
+    v.currentTime = 0;
+    v.muted = false;
+    v.volume = 1;
+    v.play().catch(() => {});
+    setAvatarState("usp");
+    triggerBurstRef.current();
+    trackEvent("avatar_usp_play", { action: "voice_usp" });
+  }, [stopAllTransient]);
+
+  // Animate Living Portrait container reveal/hide when scrolling past headline
+  useEffect(() => {
+    const wrap = avatarWrapRef.current;
+    if (!wrap) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!avatarVisible) {
+      stopAllTransient();
+    } else {
+      idleVideoRef.current?.play().catch(() => {});
+    }
+    if (reduced) {
+      gsap.set(wrap, {
+        opacity: avatarVisible ? 1 : 0,
+        scale: avatarVisible ? 1 : 0.94,
+        pointerEvents: avatarVisible ? "auto" : "none",
+      });
+      return;
+    }
+    gsap.to(wrap, {
+      opacity: avatarVisible ? 1 : 0,
+      scale: avatarVisible ? 1 : 0.9,
+      duration: avatarVisible ? 0.85 : 0.45,
+      ease: avatarVisible ? "expo.out" : "power2.inOut",
+      onStart: () => {
+        if (avatarVisible && wrap) wrap.style.pointerEvents = "auto";
+      },
+      onComplete: () => {
+        if (!avatarVisible && wrap) wrap.style.pointerEvents = "none";
+      },
+    });
+  }, [avatarVisible, stopAllTransient]);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const isTouch = "ontouchstart" in window || navigator.maxTouchPoints > 0;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     let width = window.innerWidth;
@@ -168,434 +268,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       }
     );
 
-    // PMREM dark room with 6 emissive white panels
-    const pmremGen = new THREE.PMREMGenerator(renderer);
-    const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color(0x0a0a0b);
-
-    const addEnvPanel = (
-      w: number,
-      h: number,
-      pos: [number, number, number],
-      rot: [number, number, number],
-      intensity: number
-    ) => {
-      const m = new THREE.Mesh(
-        new THREE.PlaneGeometry(w, h),
-        new THREE.MeshBasicMaterial({
-          color: new THREE.Color(intensity, intensity, intensity),
-          side: THREE.DoubleSide,
-        })
-      );
-      m.position.set(...pos);
-      m.rotation.set(...rot);
-      envScene.add(m);
-    };
-
-    addEnvPanel(14, 5, [0, 6, 0], [Math.PI / 2, 0, 0], 1.1);
-    addEnvPanel(3.2, 10, [-6, 0, 0], [0, Math.PI / 2, 0], 1.0);
-    addEnvPanel(2.4, 10, [6, 0, 0], [0, -Math.PI / 2, 0], 0.85);
-    addEnvPanel(12, 2.2, [0, -1.5, -6], [0, 0, 0], 0.6);
-    addEnvPanel(5, 4, [3, 2.5, 6], [0, Math.PI, 0], 0.8);
-    addEnvPanel(14, 6, [0, -6, 0], [-Math.PI / 2, 0, 0], 0.22);
-
-    const envRT = pmremGen.fromScene(envScene, 0.04);
-    scene.environment = envRT.texture;
-    pmremGen.dispose();
-
-    // Shared bot shader uniforms (liquid-glass reveal + hover glow)
-    const botUniforms = {
-      uReveal: { value: reduced ? 1 : 0 },
-      uTime: { value: 0 },
-      uHover: { value: 0 },
-      uHitWorld: { value: new THREE.Vector3(0, 0, 0) },
-      uMinY: { value: -1.6 },
-      uMaxY: { value: 1.6 },
-    };
-
-    const enhanceBotMaterial = <T extends THREE.Material>(mat: T): T => {
-      mat.onBeforeCompile = (shader) => {
-        shader.uniforms.uReveal = botUniforms.uReveal;
-        shader.uniforms.uTime = botUniforms.uTime;
-        shader.uniforms.uHover = botUniforms.uHover;
-        shader.uniforms.uHitWorld = botUniforms.uHitWorld;
-        shader.uniforms.uMinY = botUniforms.uMinY;
-        shader.uniforms.uMaxY = botUniforms.uMaxY;
-
-        shader.vertexShader = shader.vertexShader
-          .replace(
-            "#include <common>",
-            `#include <common>
-            varying vec3 vBotLocalPos;
-            varying vec3 vBotWorldPos;`
-          )
-          .replace(
-            "#include <begin_vertex>",
-            `#include <begin_vertex>
-            vBotLocalPos = position;
-            vBotWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
-          );
-
-        shader.fragmentShader = shader.fragmentShader
-          .replace(
-            "#include <common>",
-            `#include <common>
-            varying vec3 vBotLocalPos;
-            varying vec3 vBotWorldPos;
-            uniform float uReveal;
-            uniform float uTime;
-            uniform float uHover;
-            uniform vec3 uHitWorld;
-            uniform float uMinY;
-            uniform float uMaxY;
-
-            float bHash(vec2 p) {
-              return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-            }
-            float bNoise(vec2 p) {
-              vec2 i = floor(p);
-              vec2 f = fract(p);
-              f = f * f * (3.0 - 2.0 * f);
-              return mix(
-                mix(bHash(i), bHash(i + vec2(1.0, 0.0)), f.x),
-                mix(bHash(i + vec2(0.0, 1.0)), bHash(i + vec2(1.0, 1.0)), f.x),
-                f.y
-              );
-            }`
-          )
-          .replace(
-            "#include <dithering_fragment>",
-            `
-            float band = 0.97;
-            float n = bNoise(vBotWorldPos.xz * 2.2 + vec2(uTime * 0.7, -uTime * 0.45)) - 0.5;
-            float wave = n * 0.95 * (1.0 - uReveal);
-            float frontY = mix(uMinY - band, uMaxY + 0.25 * band, uReveal) + wave;
-
-            if (uReveal < 0.999 && vBotWorldPos.y > frontY) discard;
-
-            if (uReveal < 0.999) {
-              float distBelow = frontY - vBotWorldPos.y;
-              float bandFrac = clamp(1.0 - distBelow / band, 0.0, 1.0);
-              vec3 liquidTint = vec3(0.56, 0.627, 1.0); // #8fa0ff
-              gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * 1.15 + liquidTint * 0.28, bandFrac * 0.65);
-              float meniscus = pow(bandFrac, 3.0) * 1.4;
-              vec3 blueGlow = vec3(0.086, 0.129, 1.0); // #1621ff
-              gl_FragColor.rgb += blueGlow * meniscus;
-            }
-
-            if (uHover > 0.001) {
-              float dHit = distance(vBotWorldPos, uHitWorld);
-              float g = clamp(1.0 - max(0.0, dHit - 0.262) / 1.09, 0.0, 1.0);
-              float glowStrength = pow(g, 3.0) * 0.4 * uHover;
-              gl_FragColor.rgb += vec3(0.086, 0.129, 1.0) * glowStrength;
-            }
-            #include <dithering_fragment>`
-          );
-      };
-      return mat;
-    };
-
-    const chromeMat = enhanceBotMaterial(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xe6e8ec,
-        metalness: 0.95,
-        roughness: 0.1,
-      })
-    );
-
-    const skinMat = enhanceBotMaterial(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xf6cf38,
-        roughness: 0.42,
-        metalness: 0.02,
-        clearcoat: 0.08,
-        clearcoatRoughness: 0.45,
-      })
-    );
-
-    const hairMat = enhanceBotMaterial(
-      new THREE.MeshStandardMaterial({
-        color: 0x6a4834,
-        roughness: 0.58,
-        metalness: 0.04,
-      })
-    );
-
-    const eyeWhiteMat = enhanceBotMaterial(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xf9f9f7,
-        roughness: 0.14,
-        metalness: 0.0,
-        clearcoat: 0.7,
-        clearcoatRoughness: 0.08,
-      })
-    );
-
-    const pupilMat = enhanceBotMaterial(
-      new THREE.MeshBasicMaterial({
-        color: 0x0a0a0c,
-      })
-    );
-
-    const catchlightMat = enhanceBotMaterial(
-      new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-      })
-    );
-
-    // Build true 360-degree 3D sculpted Simpsons bust of Vadim
-    const botRoot = new THREE.Group();
-    const botAnimGroup = new THREE.Group();
-    const botParts = new THREE.Group();
-    botAnimGroup.add(botParts);
-    botRoot.add(botAnimGroup);
-    scene.add(botRoot);
-
-    // 1. Cranium + face + jaw + neck + rounded bust base
-    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.84, 48, 36), skinMat);
-    cranium.scale.set(0.96, 1.12, 0.94);
-    cranium.position.set(0, 0.18, 0);
-    botParts.add(cranium);
-
-    const lowerFace = new THREE.Mesh(new THREE.SphereGeometry(0.72, 40, 32), skinMat);
-    lowerFace.scale.set(0.92, 0.92, 0.9);
-    lowerFace.position.set(0, -0.32, 0.06);
-    botParts.add(lowerFace);
-
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.48, 0.62, 32), skinMat);
-    neck.position.set(0, -0.92, -0.02);
-    botParts.add(neck);
-
-    const bustBase = new THREE.Mesh(new THREE.SphereGeometry(0.68, 36, 24), skinMat);
-    bustBase.scale.set(1.06, 0.42, 0.78);
-    bustBase.position.set(0, -1.24, 0.0);
-    botParts.add(bustBase);
-
-    // Silver chain around the bust collar (24 metallic links)
-    const linkGeo = new THREE.TorusGeometry(0.036, 0.014, 8, 16);
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * Math.PI * 2;
-      const link = new THREE.Mesh(linkGeo, chromeMat);
-      const rx = 0.56;
-      const rz = 0.46;
-      link.position.set(
-        Math.sin(a) * rx,
-        -1.13 - Math.cos(a) * 0.14,
-        Math.cos(a) * rz + 0.04
-      );
-      link.rotation.y = a;
-      link.rotation.x = i % 2 === 0 ? 0.5 : -0.5;
-      botParts.add(link);
-    }
-
-    // 2. Nose & Ears (classic rounded Simpsons proportions)
-    const nose = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.18, 12, 20), skinMat);
-    nose.rotation.x = Math.PI / 2 - 0.18;
-    nose.position.set(0, -0.08, 0.82);
-    botParts.add(nose);
-
-    const earGeo = new THREE.SphereGeometry(0.19, 24, 20);
-    [-1, 1].forEach((dir) => {
-      const ear = new THREE.Mesh(earGeo, skinMat);
-      ear.scale.set(0.52, 1.15, 0.78);
-      ear.position.set(dir * 0.82, -0.02, -0.02);
-      ear.rotation.z = dir * -0.12;
-      botParts.add(ear);
-    });
-
-    // 3. Living 3D Eyeballs + tracking pupils + real 3D blinking eyelids
-    const eyeballGeo = new THREE.SphereGeometry(0.23, 32, 24);
-    const pupilGeo = new THREE.SphereGeometry(0.064, 20, 16);
-    const catchGeo = new THREE.SphereGeometry(0.02, 12, 12);
-    const eyelidGeo = new THREE.SphereGeometry(
-      0.246,
-      28,
-      18,
-      0,
-      Math.PI * 2,
-      0,
-      Math.PI * 0.54
-    );
-
-    const createLivingEye = (side: -1 | 1) => {
-      const socket = new THREE.Group();
-      socket.position.set(side * 0.25, 0.14, 0.68);
-
-      const ballGroup = new THREE.Group();
-      const sclera = new THREE.Mesh(eyeballGeo, eyeWhiteMat);
-      ballGroup.add(sclera);
-
-      const pupil = new THREE.Mesh(pupilGeo, pupilMat);
-      pupil.scale.set(1, 1, 0.45);
-      pupil.position.set(0, 0, 0.218);
-      ballGroup.add(pupil);
-
-      const catchlight = new THREE.Mesh(catchGeo, catchlightMat);
-      catchlight.position.set(0.04, 0.045, 0.228);
-      ballGroup.add(catchlight);
-
-      socket.add(ballGroup);
-
-      // Upper 3D eyelid: rotation.x = -1.25 (open) -> 0.08 (closed)
-      const topLid = new THREE.Mesh(eyelidGeo, skinMat);
-      topLid.rotation.x = -1.25;
-      socket.add(topLid);
-
-      // Lower subtle eyelid rim
-      const botLid = new THREE.Mesh(eyelidGeo, skinMat);
-      botLid.rotation.x = Math.PI + 1.38;
-      socket.add(botLid);
-
-      botParts.add(socket);
-      return { ballGroup, topLid };
-    };
-
-    const leftEyeObj = createLivingEye(-1);
-    const rightEyeObj = createLivingEye(1);
-
-    // 4. Sculpted Brown Eyebrows
-    const browGeo = new THREE.CapsuleGeometry(0.055, 0.26, 10, 16);
-    const leftBrow = new THREE.Mesh(browGeo, hairMat);
-    leftBrow.rotation.z = Math.PI / 2 - 0.12;
-    leftBrow.position.set(-0.27, 0.43, 0.74);
-    const rightBrow = new THREE.Mesh(browGeo, hairMat);
-    rightBrow.rotation.z = Math.PI / 2 + 0.12;
-    rightBrow.position.set(0.27, 0.43, 0.74);
-    botParts.add(leftBrow, rightBrow);
-
-    // 5. Sculpted 3D Mustache, Smile & Full Contoured Beard
-    const stacheGeo = new THREE.CapsuleGeometry(0.075, 0.2, 10, 16);
-    [-1, 1].forEach((dir) => {
-      const stache = new THREE.Mesh(stacheGeo, hairMat);
-      stache.position.set(dir * 0.15, -0.32, 0.72);
-      stache.rotation.z = Math.PI / 2 - dir * 0.24;
-      stache.rotation.y = dir * -0.25;
-      botParts.add(stache);
-    });
-
-    // Subtle smile lip peeking cleanly under mustache
-    const smile = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.022, 10, 20, Math.PI), skinMat);
-    smile.position.set(0, -0.37, 0.71);
-    smile.rotation.z = Math.PI;
-    botParts.add(smile);
-
-    // Contoured 3D beard wrapping chin, jawline, and cheeks
-    const beardGeo = new THREE.SphereGeometry(0.2, 20, 16);
-    const beardPoints: Array<[number, number, number, number, number, number]> = [
-      // chin & soul patch
-      [0, -0.68, 0.56, 1.35, 1.15, 1.0],
-      [0, -0.52, 0.68, 0.65, 0.55, 0.55],
-      [0, -0.78, 0.36, 1.45, 0.85, 1.1],
-      // left & right jaw wrap
-      [-0.28, -0.64, 0.5, 1.1, 1.0, 0.95],
-      [0.28, -0.64, 0.5, 1.1, 1.0, 0.95],
-      [-0.48, -0.52, 0.38, 0.95, 1.05, 0.95],
-      [0.48, -0.52, 0.38, 0.95, 1.05, 0.95],
-      [-0.64, -0.34, 0.24, 0.72, 1.1, 0.85],
-      [0.64, -0.34, 0.24, 0.72, 1.1, 0.85],
-      [-0.72, -0.14, 0.12, 0.52, 0.95, 0.75],
-      [0.72, -0.14, 0.12, 0.52, 0.95, 0.75],
-    ];
-    beardPoints.forEach(([x, y, z, sx, sy, sz]) => {
-      const b = new THREE.Mesh(beardGeo, hairMat);
-      b.position.set(x, y, z);
-      b.scale.set(sx, sy, sz);
-      botParts.add(b);
-    });
-
-    // 6. Full 360-degree Sculpted Wavy Brown Hair (top, sides, and back!)
-    const hairBase = new THREE.Mesh(new THREE.SphereGeometry(0.87, 40, 32), hairMat);
-    hairBase.scale.set(1.02, 1.06, 1.02);
-    hairBase.position.set(0, 0.28, -0.14);
-    botParts.add(hairBase);
-
-    // Sculpted wavy hair tufts across hairline, sides, crown & back
-    const lockGeo = new THREE.CapsuleGeometry(0.14, 0.34, 10, 16);
-    const hairLocks: Array<[number, number, number, number, number, number]> = [
-      // Front hairline swept waves
-      [0, 1.04, 0.42, 0.4, 0, 1.25],
-      [-0.32, 0.96, 0.44, 0.35, -0.3, 0.95],
-      [0.32, 0.96, 0.44, 0.35, 0.3, -0.95],
-      [-0.58, 0.76, 0.34, 0.2, -0.5, 0.55],
-      [0.58, 0.76, 0.34, 0.2, 0.5, -0.55],
-      // Left & right wavy side curls
-      [-0.84, 0.48, 0.1, 0.1, -0.3, 0.28],
-      [0.84, 0.48, 0.1, 0.1, 0.3, -0.28],
-      [-0.9, 0.18, -0.08, 0.15, -0.2, 0.35],
-      [0.9, 0.18, -0.08, 0.15, 0.2, -0.35],
-      [-0.84, -0.14, -0.22, 0.25, -0.2, 0.45],
-      [0.84, -0.14, -0.22, 0.25, 0.2, -0.45],
-      // Crown & back 360 volume waves
-      [0, 1.12, 0.04, 0.85, 0, 1.4],
-      [-0.42, 1.02, -0.22, 0.7, -0.4, 0.8],
-      [0.42, 1.02, -0.22, 0.7, 0.4, -0.8],
-      [0, 0.78, -0.74, -0.4, 0, 1.3],
-      [-0.48, 0.56, -0.68, -0.3, -0.4, 0.5],
-      [0.48, 0.56, -0.68, -0.3, 0.4, -0.5],
-      [0, 0.28, -0.86, -0.2, 0, 1.5],
-      [-0.44, 0.08, -0.76, -0.15, -0.3, 0.35],
-      [0.44, 0.08, -0.76, -0.15, 0.3, -0.35],
-      [0, -0.18, -0.76, -0.2, 0, 1.4],
-    ];
-    hairLocks.forEach(([x, y, z, rx, ry, rz]) => {
-      const lock = new THREE.Mesh(lockGeo, hairMat);
-      lock.position.set(x, y, z);
-      lock.rotation.set(rx, ry, rz);
-      botParts.add(lock);
-    });
-
-    // Studio lighting for crisp 3D vinyl toy shading
-    const ambLight = new THREE.AmbientLight(0xffffff, 0.75);
-    const keyLight = new THREE.DirectionalLight(0xfffaf0, 1.45);
-    keyLight.position.set(3, 5, 6);
-    const fillLight = new THREE.DirectionalLight(0xcbd5ff, 0.55);
-    fillLight.position.set(-5, 2, 3);
-    const rimLight = new THREE.DirectionalLight(0x6c7eff, 0.95);
-    rimLight.position.set(0, 3, -6);
-    scene.add(ambLight, keyLight, fillLight, rimLight);
-
-    // Eyelid controller (0 = wide open, 1 = fully closed)
-    const lidState = { closed: 0 };
-    const syncEyelids = () => {
-      const rot = THREE.MathUtils.lerp(-1.25, 0.08, lidState.closed);
-      leftEyeObj.topLid.rotation.x = rot;
-      rightEyeObj.topLid.rotation.x = rot;
-    };
-    syncEyelids();
-
-    // Spinning chrome halo floating beneath the bust
-    const haloMesh = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.04, 16, 48), chromeMat);
-    haloMesh.position.set(0, -1.58, 0);
-    haloMesh.rotation.x = 0.92 * (Math.PI / 2);
-    botParts.add(haloMesh);
-
-    // Centre bust on its bounding box
-    const box = new THREE.Box3().setFromObject(botParts);
-    const boxCenter = new THREE.Vector3();
-    const boxSize = new THREE.Vector3();
-    box.getCenter(boxCenter);
-    box.getSize(boxSize);
-    botParts.position.sub(boxCenter);
-    const botNativeHeight = boxSize.y || 2.8;
-
-    botRoot.position.set(0, 0, -1);
-
-    const updateBotScale = () => {
-      const dist = camera.position.z - botRoot.position.z; // 14
-      const visH = 2 * dist * Math.tan((22.5 * Math.PI) / 180);
-      const isPhone = width <= 640;
-      const scaleMult = isPhone ? 0.78 : width <= 1024 ? 0.85 : width <= 1440 ? 0.92 : 1;
-      const targetPx = 225 * scaleMult;
-      const targetWorldH = (targetPx / height) * visH;
-      const s = targetWorldH / botNativeHeight;
-      botRoot.scale.setScalar(s);
-      botRoot.position.y = 0;
-      botUniforms.uMinY.value = -targetWorldH * 0.55;
-      botUniforms.uMaxY.value = targetWorldH * 0.55;
-    };
-    updateBotScale();
-
-    // Lens burst disc at z = -8
+    // Lens burst disc at z = -8 (fires behind Living Portrait on click / USP!)
     const lensUniforms = {
       uBgTex: { value: bgTarget.texture },
       uDissolve: { value: 0 },
@@ -617,6 +290,40 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
     lensDisc.renderOrder = 20;
     scene.add(lensDisc);
 
+    let isBursting = false;
+    const triggerLensBurst = () => {
+      if (isBursting) return;
+      isBursting = true;
+      lensDisc.visible = true;
+      lensDisc.scale.setScalar(0.001);
+      lensUniforms.uDissolve.value = 0;
+
+      const burstObj = { s: 0.001 };
+      let dissolveStarted = false;
+
+      gsap.to(burstObj, {
+        s: 10,
+        duration: 4.0,
+        ease: "expo.out",
+        onUpdate: () => {
+          lensDisc.scale.setScalar(burstObj.s);
+          if (!dissolveStarted && burstObj.s >= 6.14) {
+            dissolveStarted = true;
+            gsap.to(lensUniforms.uDissolve, {
+              value: 1,
+              duration: 0.8975,
+              ease: "sine.inOut",
+              onComplete: () => {
+                lensDisc.visible = false;
+                isBursting = false;
+              },
+            });
+          }
+        },
+      });
+    };
+    triggerBurstRef.current = triggerLensBurst;
+
     // Text layer at z = -8
     const textGroup = new THREE.Group();
     scene.add(textGroup);
@@ -624,7 +331,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
     const getTextScale = () => {
       const dist = camera.position.z - -8; // 21
       const visH = 2 * dist * Math.tan((22.5 * Math.PI) / 180);
-      return visH / height; // world units per px
+      return visH / height;
     };
 
     const getFonts = () => {
@@ -696,7 +403,6 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       return lines;
     };
 
-    // Headline + subtitle mesh
     let headlineMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
     let headlineDimMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
     let headlineDimRect = { x: 0, y: 0, w: 0, h: 0 };
@@ -726,7 +432,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       const isTablet = width <= 1024;
       const blockMaxW = isPhone ? Math.min(width - 56, 300) : 320;
 
-      // 1. Headline canvas (full viewport)
+      // 1. Centered headline canvas
       const hc = document.createElement("canvas");
       hc.width = Math.max(2, Math.ceil(width * dpr));
       hc.height = Math.max(2, Math.ceil(height * dpr));
@@ -734,13 +440,12 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       if (hctx) {
         hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         hctx.clearRect(0, 0, width, height);
-        let fs = isPhone ? 32 : isTablet ? 56 : 72;
+        let fs = isPhone ? 34 : isTablet ? 56 : 72;
         const rawLines = [
           "Снимаю рекламу",
           "без съёмочной площадки",
           "в нейросетях",
         ];
-        // Shrink to fit width
         hctx.font = `300 ${fs}px ${serif}`;
         while (
           fs > 22 &&
@@ -771,8 +476,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
           }
         });
 
-        // Subtitle below last line
-        const subY = startY + (rawLines.length - 1) * lineStep + (isPhone ? 34 : 56);
+        const subY = startY + (rawLines.length - 1) * lineStep + (isPhone ? 38 : 56);
         const subFs = isPhone ? 12 : 14;
         hctx.font = `500 ${subFs}px ${sans}`;
         const subPrefix = "Вадим Спирин · ";
@@ -816,7 +520,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       headlineDimMesh.position.z = -7.95;
       textGroup.add(headlineDimMesh);
 
-      // 2. Build 10 stops on the horizontal magnetic track (preserving user's real portfolio content!)
+      // 2. 10 stops on the horizontal magnetic track
       const stops: Array<
         | { kind: "paragraph"; side: "top" | "bottom"; head: string; body: string }
         | { kind: "list"; side: "top" | "bottom"; head: string; items: string[] }
@@ -827,7 +531,13 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
             kind: "links";
             side: "top" | "bottom";
             head: string;
-            links: Array<{ text: string; href?: string; route?: ViewName; muted?: boolean; trackType?: string }>;
+            links: Array<{
+              text: string;
+              href?: string;
+              route?: ViewName;
+              muted?: boolean;
+              trackType?: string;
+            }>;
           }
       > = [
         {
@@ -857,7 +567,8 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
         {
           kind: "quote",
           side: "bottom",
-          quote: "«Визуализация уровня съёмки от 150 000 ₽ на нейросетях в 2–3 раза дешевле и в разы быстрее.»",
+          quote:
+            "«Визуализация уровня съёмки от 150 000 ₽ на нейросетях в 2–3 раза дешевле и в разы быстрее.»",
           author: "— Полный цикл в одних руках",
         },
         {
@@ -915,7 +626,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       ];
 
       let cursorX = width / 2 + (isPhone ? 70 : 200);
-      const bandGap = isPhone ? 64 : 78;
+      const bandGap = isPhone ? 68 : 84;
 
       stops.forEach((stop) => {
         const lineSpecs: Array<{
@@ -952,7 +663,12 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
           const qSize = isPhone ? 26 : 36;
           const qFont = `italic 300 ${qSize}px ${serif}`;
           wrapLines(stop.quote, qFont, isPhone ? blockMaxW : 440).forEach((l) => {
-            lineSpecs.push({ text: l, font: qFont, color: "#ededeb", step: Math.round(qSize * 1.15) });
+            lineSpecs.push({
+              text: l,
+              font: qFont,
+              color: "#ededeb",
+              step: Math.round(qSize * 1.15),
+            });
           });
           lineSpecs.push({ text: stop.author, font: headFont, color: "#8a8a88", step: 28 });
         } else if (stop.kind === "stats") {
@@ -988,7 +704,6 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
           mesh.position.z = -8;
           textGroup.add(mesh);
 
-          // Top block: bottom sits at +bandGap; Bottom block: top sits at -bandGap
           const baseY =
             stop.side === "top"
               ? bandGap + totalBlockH - offsetY - spec.step / 2
@@ -1005,8 +720,6 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
             href: spec.href,
             route: spec.route,
             trackType: spec.trackType,
-            baseOpacity: 1,
-            hoverOpacity: 1,
           };
           createdLines.push(item);
           allLines.push(item);
@@ -1030,44 +743,6 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       });
     }
 
-    // Bot stays hidden on the initial centered headline and reveals smoothly
-    // once the user scrolls to "Обо мне" (where the magnetic text track parts around it)
-    let botShouldShow = false;
-    let botRevealTween: gsap.core.Tween | null = null;
-    botUniforms.uReveal.value = 0;
-    botRoot.visible = false;
-
-    const setBotVisibility = (show: boolean) => {
-      if (botShouldShow === show) return;
-      botShouldShow = show;
-      botRevealTween?.kill();
-      if (reduced) {
-        botUniforms.uReveal.value = show ? 1 : 0;
-        botRoot.visible = show;
-        return;
-      }
-      if (show) {
-        botRoot.visible = true;
-        botRevealTween = gsap.to(botUniforms.uReveal, {
-          value: 1,
-          duration: 2.2,
-          ease: "power2.out",
-        });
-      } else {
-        botRevealTween = gsap.to(botUniforms.uReveal, {
-          value: 0,
-          duration: 0.75,
-          ease: "power2.inOut",
-          onComplete: () => {
-            if (!botShouldShow) botRoot.visible = false;
-          },
-        });
-      }
-    };
-    revealTriggerRef.current = () => {
-      if (botShouldShow) setBotVisibility(true);
-    };
-
     // Scroll hint fade in
     if (hintRef.current) {
       if (reduced) {
@@ -1081,148 +756,13 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       }
     }
 
-    // Bot motion state
-    let hasMovedMouse = false;
-    const rotTarget = {
-      x: isTouch ? 0 : -0.62,
-      y: isTouch ? 0 : 0.59,
-      z: isTouch ? 0 : 0.2,
-    };
-    const rotCurrent = { x: rotTarget.x, y: rotTarget.y, z: rotTarget.z };
-    const hitRotOffset = { x: 0, y: 0, z: 0 };
-    const shakeOffset = { y: 0 };
-    const floatState = { speed: 1, amp: 1, phase: 0 };
-    let smoothedFloatY = 0;
-    let isSleeping = false;
-    let isBursting = false;
-    let hitAlternator = false;
-    let lastActivity = performance.now();
-
-    const triggerHeadShake = () => {
-      const tl = gsap.timeline();
-      tl.to(shakeOffset, { y: 0.22, duration: 0.09, ease: "power2.out" })
-        .to(shakeOffset, { y: -0.18, duration: 0.12, ease: "power2.inOut" })
-        .to(shakeOffset, { y: 0.1, duration: 0.11, ease: "power2.inOut" })
-        .to(shakeOffset, { y: 0, duration: 0.18, ease: "power2.out" });
-    };
-
-    // Living eye gaze target (tracks cursor faster than head + subtle saccades)
-    const eyeTarget = { x: 0, y: 0 };
-    const eyeCurrent = { x: 0, y: 0 };
-    const saccadeOffset = { x: 0, y: 0 };
-    let saccadeTimeout = 0;
-    const scheduleSaccade = () => {
-      saccadeTimeout = window.setTimeout(() => {
-        if (activeRef.current && !isSleeping) {
-          gsap.to(saccadeOffset, {
-            x: (Math.random() - 0.5) * 0.14,
-            y: (Math.random() - 0.5) * 0.09,
-            duration: 0.18,
-            ease: "power2.out",
-          });
-        }
-        scheduleSaccade();
-      }, 1600 + Math.random() * 2200);
-    };
-    scheduleSaccade();
-
-    const wakeBot = () => {
-      lastActivity = performance.now();
-      if (!isSleeping) return;
-      isSleeping = false;
-      gsap.to(floatState, { speed: 1, amp: 1, duration: 0.8, ease: "power2.out" });
-      gsap.to(lidState, {
-        closed: 0,
-        duration: 0.25,
-        ease: "power3.out",
-        onUpdate: syncEyelids,
-      });
-      triggerHeadShake();
-    };
-
-    // Real 3D eyelid blink every 3–5s
-    let blinkTimeout = 0;
-    const scheduleBlink = () => {
-      blinkTimeout = window.setTimeout(() => {
-        if (activeRef.current && !isSleeping && !isBursting) {
-          gsap.to(lidState, {
-            closed: 1,
-            duration: 0.09,
-            yoyo: true,
-            repeat: 1,
-            ease: "power2.inOut",
-            onUpdate: syncEyelids,
-          });
-        }
-        scheduleBlink();
-      }, 3000 + Math.random() * 2000);
-    };
-    scheduleBlink();
-
-    const triggerLensBurst = () => {
-      if (isBursting || botUniforms.uReveal.value < 0.8) return;
-      isBursting = true;
-      lensDisc.visible = true;
-      lensDisc.scale.setScalar(0.001);
-      lensUniforms.uDissolve.value = 0;
-
-      const burstObj = { s: 0.001 };
-      let dissolveStarted = false;
-
-      gsap.to(burstObj, {
-        s: 10,
-        duration: 4.0,
-        ease: "expo.out",
-        onUpdate: () => {
-          lensDisc.scale.setScalar(burstObj.s);
-          if (!dissolveStarted && burstObj.s >= 6.14) {
-            dissolveStarted = true;
-            gsap.to(lensUniforms.uDissolve, {
-              value: 1,
-              duration: 0.8975,
-              ease: "sine.inOut",
-              onComplete: () => {
-                lensDisc.visible = false;
-                isBursting = false;
-              },
-            });
-          }
-        },
-      });
-
-      // Alternating hit reaction
-      hitAlternator = !hitAlternator;
-      if (hitAlternator) {
-        // Recoil + blink squint
-        gsap.to(lidState, {
-          closed: 0.85,
-          duration: 0.12,
-          yoyo: true,
-          repeat: 1,
-          onUpdate: syncEyelids,
-        });
-        const tl = gsap.timeline({ onComplete: triggerHeadShake });
-        tl.to(hitRotOffset, { x: -0.45, y: 0.18, duration: 0.16, ease: "power3.out" }).to(
-          hitRotOffset,
-          { x: 0, y: 0, duration: 0.9, ease: "elastic.out(1, 0.45)" }
-        );
-      } else {
-        // Full 360 spin + z wobble
-        const tl = gsap.timeline({ onComplete: triggerHeadShake });
-        tl.to(hitRotOffset, {
-          y: Math.PI * 2,
-          duration: 1.1,
-          ease: "power3.inOut",
-          onComplete: () => {
-            hitRotOffset.y = 0;
-          },
-        });
-        gsap
-          .timeline()
-          .to(hitRotOffset, { z: 0.25, duration: 0.25, ease: "power2.out" })
-          .to(hitRotOffset, { z: 0, duration: 0.85, ease: "elastic.out(1, 0.5)" });
-      }
-    };
+    // Smooth 3D CSS tilt for the Living Portrait following mouse cursor
+    const quickTiltX = avatarTiltRef.current
+      ? gsap.quickTo(avatarTiltRef.current, "rotateX", { duration: 0.65, ease: "power3.out" })
+      : null;
+    const quickTiltY = avatarTiltRef.current
+      ? gsap.quickTo(avatarTiltRef.current, "rotateY", { duration: 0.65, ease: "power3.out" })
+      : null;
 
     // Track scroll state
     let scrollTarget = 0;
@@ -1232,6 +772,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
     let lastSwipeX = 0;
     let lastSwipeY = 0;
     let hintHidden = false;
+    let lastAvatarVis = false;
 
     const hideScrollHint = () => {
       if (hintHidden || !hintRef.current) return;
@@ -1239,10 +780,10 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       gsap.to(hintRef.current, { opacity: 0, duration: 0.5, ease: "power2.out" });
     };
 
-    // Raycaster for bot hover/click & link hover/click
+    // Raycaster for link hover/click
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2(-99, -99);
-    let hoverBotTarget = 0;
+    let hasMovedMouse = false;
     let hoveredLink: LineItem | null = null;
     let hoveredStudio = false;
     let downX = 0;
@@ -1250,20 +791,16 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
 
     const onPointerMove = (e: PointerEvent) => {
       if (!activeRef.current) return;
-      wakeBot();
       hasMovedMouse = true;
 
       pointerNdc.x = (e.clientX / width) * 2 - 1;
       pointerNdc.y = -(e.clientY / height) * 2 + 1;
 
-      if (!isTouch && !isSleeping) {
+      if (!reduced && quickTiltX && quickTiltY) {
         const nx = (e.clientX - width / 2) / (width / 2);
         const ny = (e.clientY - height / 2) / (height / 2);
-        rotTarget.x = THREE.MathUtils.clamp(ny, -0.62, 0.62);
-        rotTarget.y = THREE.MathUtils.clamp(nx, -0.59, 0.59);
-        rotTarget.z = 0.2 * nx;
-        eyeTarget.x = THREE.MathUtils.clamp(ny * 0.42, -0.35, 0.35);
-        eyeTarget.y = THREE.MathUtils.clamp(nx * 0.48, -0.42, 0.42);
+        quickTiltY(THREE.MathUtils.clamp(nx * 14, -14, 14));
+        quickTiltX(THREE.MathUtils.clamp(-ny * 10, -10, 10));
       }
 
       if (isSwiping) {
@@ -1280,7 +817,6 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
 
     const onPointerDown = (e: PointerEvent) => {
       if (!activeRef.current) return;
-      wakeBot();
       downX = e.clientX;
       downY = e.clientY;
       if (e.pointerType === "touch") {
@@ -1296,16 +832,11 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       isSwiping = false;
       const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
       if (moved >= 8) return;
+      if ((e.target as HTMLElement).closest(".living-portrait-ui")) return;
 
       pointerNdc.x = (e.clientX / width) * 2 - 1;
       pointerNdc.y = -(e.clientY / height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
-
-      const botHits = raycaster.intersectObjects(botParts.children, true);
-      if (botHits.length > 0) {
-        triggerLensBurst();
-        return;
-      }
 
       const linkMeshes = allLines.filter((l) => l.href || l.route).map((l) => l.mesh);
       const linkHits = raycaster.intersectObjects(linkMeshes, false);
@@ -1324,14 +855,9 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
 
     const onWheel = (e: WheelEvent) => {
       if (!activeRef.current) return;
-      wakeBot();
       const delta = Math.abs(e.deltaX) >= Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       scrollTarget += delta;
       if (Math.abs(scrollTarget) > 40) hideScrollHint();
-    };
-
-    const onKeyDown = () => {
-      if (activeRef.current) wakeBot();
     };
 
     const onResize = () => {
@@ -1345,83 +871,23 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
         Math.max(1, Math.floor(height * dpr))
       );
       lensUniforms.uResolution.value.set(width, height);
-      updateBotScale();
       buildTextLayer();
     };
 
     window.addEventListener("pointermove", onPointerMove);
-    renderer.domElement.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("pointerup", onPointerUp);
-    renderer.domElement.addEventListener("wheel", onWheel, { passive: true });
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("wheel", onWheel, { passive: true });
     window.addEventListener("resize", onResize);
 
-    // Wrap helper: ((x + L/2) mod L) - L/2
-    const wrapX = (x: number, L: number) => {
-      const m = ((((x + L / 2) % L) + L) % L) - L / 2;
-      return m;
-    };
+    const wrapX = (x: number, L: number) => ((((x + L / 2) % L) + L) % L) - L / 2;
 
     let rafId = 0;
-    let lastTime = performance.now();
 
     const tick = () => {
       rafId = requestAnimationFrame(tick);
       if (!activeRef.current) return;
 
-      const now = performance.now();
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
-      lastTime = now;
-
-      botUniforms.uTime.value += dt;
-
-      // Sleep check (30s idle, desktop, revealed)
-      if (!isTouch && !isSleeping && botUniforms.uReveal.value >= 0.99 && now - lastActivity > 30000) {
-        isSleeping = true;
-        gsap.to(lidState, {
-          closed: 0.92,
-          duration: 1.1,
-          ease: "power2.inOut",
-          onUpdate: syncEyelids,
-        });
-        gsap.to(rotTarget, { x: 0.42, y: 0, z: 0.12, duration: 1.4, ease: "power2.inOut" });
-        gsap.to(floatState, { speed: 0.35, amp: 1.6, duration: 1.6, ease: "power2.inOut" });
-      }
-
-      // Bot rotation, living eyes & float
-      const easeF = 1 - Math.pow(1 - 0.08, 60 * dt);
-      const eyeEase = 1 - Math.pow(1 - 0.22, 60 * dt);
-      if (!isBursting) {
-        rotCurrent.x += (rotTarget.x - rotCurrent.x) * easeF;
-        rotCurrent.y += (rotTarget.y - rotCurrent.y) * easeF;
-        rotCurrent.z += (rotTarget.z - rotCurrent.z) * easeF;
-      }
-
-      eyeCurrent.x += (eyeTarget.x + saccadeOffset.y - eyeCurrent.x) * eyeEase;
-      eyeCurrent.y += (eyeTarget.y + saccadeOffset.x - eyeCurrent.y) * eyeEase;
-      leftEyeObj.ballGroup.rotation.set(eyeCurrent.x, eyeCurrent.y, 0);
-      rightEyeObj.ballGroup.rotation.set(eyeCurrent.x, eyeCurrent.y, 0);
-
-      // Subtle eyebrow life following gaze
-      const browLift = -eyeCurrent.x * 0.08 + (hoverBotTarget > 0 ? 0.035 : 0);
-      leftBrow.position.y = 0.43 + browLift;
-      rightBrow.position.y = 0.43 + browLift;
-
-      botAnimGroup.rotation.set(
-        rotCurrent.x + hitRotOffset.x,
-        rotCurrent.y + hitRotOffset.y + shakeOffset.y,
-        rotCurrent.z + hitRotOffset.z
-      );
-
-      if (!reduced) {
-        floatState.phase += dt * 1.5 * floatState.speed;
-        const targetFloatY = Math.sin(floatState.phase) * 0.2 * floatState.amp * botUniforms.uReveal.value;
-        smoothedFloatY += (targetFloatY - smoothedFloatY) * easeF;
-        botAnimGroup.position.y = smoothedFloatY;
-        haloMesh.rotation.z += dt * 0.35;
-      }
-
-      // Scroll track update
       if (!isSwiping && Math.abs(swipeVel) > 0.1) {
         scrollTarget += swipeVel;
         swipeVel *= 0.95;
@@ -1431,12 +897,13 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       const pxToWorld = getTextScale();
       const isPhone = width <= 640;
 
-      // Position headline & dim overlay
       const headWrappedX = wrapX(-scrollCurrent, trackLengthPx);
-      // Reveal 3D head only when headline has scrolled away from center (starting from "Обо мне")
       const headlineClearThreshold = Math.min(width * 0.38, 340);
-      const isHeadlineInCenter = Math.abs(headWrappedX) < headlineClearThreshold;
-      setBotVisibility(!isHeadlineInCenter);
+      const shouldShowAvatar = Math.abs(headWrappedX) >= headlineClearThreshold;
+      if (shouldShowAvatar !== lastAvatarVis) {
+        lastAvatarVis = shouldShowAvatar;
+        setAvatarVisible(shouldShowAvatar);
+      }
 
       if (headlineMesh) {
         headlineMesh.scale.set(width * pxToWorld, height * pxToWorld, 1);
@@ -1451,17 +918,14 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
         );
       }
 
-      // Magnetic make-space oval around bot
+      // Magnetic make-space oval around the Living Portrait
       const ovScale = isPhone ? 0.7875 : 1;
-      const Rx = 3.4 * ovScale;
-      const Ry = 4.0543 * ovScale;
-      const pad = 0.35;
+      const Rx = 3.5 * ovScale;
+      const Ry = 4.35 * ovScale;
+      const pad = 0.4;
 
       blocks.forEach((block) => {
-        // Order lines from nearest to bot outward
-        const ordered =
-          block.side === "top" ? [...block.lines].reverse() : [...block.lines];
-
+        const ordered = block.side === "top" ? [...block.lines].reverse() : [...block.lines];
         let prevShift = 0;
         ordered.forEach((line, k) => {
           const wxPx = wrapX(line.baseX - scrollCurrent, trackLengthPx);
@@ -1470,8 +934,10 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
           const halfH = (line.hPx * pxToWorld) / 2;
           const restY = line.baseY * pxToWorld;
 
-          // Horizontal distance from bot (x = 0) to nearest point of line
-          const d = cx - halfW <= 0 && cx + halfW >= 0 ? 0 : Math.min(Math.abs(cx - halfW), Math.abs(cx + halfW));
+          const d =
+            cx - halfW <= 0 && cx + halfW >= 0
+              ? 0
+              : Math.min(Math.abs(cx - halfW), Math.abs(cx + halfW));
 
           let need = 0;
           if (d < Rx) {
@@ -1485,12 +951,8 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
             }
           }
 
-          // Cascade: never overlap inner neighbour
-          if (block.side === "top") {
-            need = Math.max(need, prevShift);
-          } else {
-            need = Math.min(need, prevShift);
-          }
+          if (block.side === "top") need = Math.max(need, prevShift);
+          else need = Math.min(need, prevShift);
 
           const factor = Math.max(0.1, 0.14 - 0.012 * k);
           line.shift += (need - line.shift) * factor;
@@ -1501,62 +963,47 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
         });
       });
 
-      // Hover raycast (bot glow, links, studio dim)
+      // Hover raycast for links & studio dim
       if (hasMovedMouse) {
         raycaster.setFromCamera(pointerNdc, camera);
-        const botHits = raycaster.intersectObjects(botParts.children, true);
-        if (botHits.length > 0) {
-          hoverBotTarget = 1;
-          botUniforms.uHitWorld.value.copy(botHits[0].point);
-          renderer.domElement.style.cursor = botUniforms.uReveal.value >= 0.8 ? "pointer" : "default";
-        } else {
-          hoverBotTarget = 0;
-          const linkMeshes = allLines.filter((l) => l.href || l.route).map((l) => l.mesh);
-          const linkHits = raycaster.intersectObjects(linkMeshes, false);
-          const hitLine = linkHits.length
-            ? allLines.find((l) => l.mesh === linkHits[0].object) || null
-            : null;
+        const linkMeshes = allLines.filter((l) => l.href || l.route).map((l) => l.mesh);
+        const linkHits = raycaster.intersectObjects(linkMeshes, false);
+        const hitLine = linkHits.length
+          ? allLines.find((l) => l.mesh === linkHits[0].object) || null
+          : null;
 
-          if (hitLine !== hoveredLink) {
-            if (hoveredLink) {
-              gsap.to(hoveredLink.mesh.material, { opacity: 1, duration: 0.55, ease: "expo.out" });
-            }
-            hoveredLink = hitLine;
-            if (hoveredLink) {
-              gsap.to(hoveredLink.mesh.material, { opacity: 0.5, duration: 0.55, ease: "expo.out" });
-            }
+        if (hitLine !== hoveredLink) {
+          if (hoveredLink) {
+            gsap.to(hoveredLink.mesh.material, { opacity: 1, duration: 0.55, ease: "expo.out" });
           }
-
-          // Studio hover dim
-          const dimHit = headlineDimMesh
-            ? raycaster.intersectObject(headlineDimMesh, false).length > 0
-            : false;
-          if (dimHit !== hoveredStudio) {
-            hoveredStudio = dimHit;
-            if (headlineDimMesh) {
-              gsap.to(headlineDimMesh.material, {
-                opacity: dimHit ? 0.5 : 0,
-                duration: 0.55,
-                ease: "expo.out",
-              });
-            }
+          hoveredLink = hitLine;
+          if (hoveredLink) {
+            gsap.to(hoveredLink.mesh.material, { opacity: 0.5, duration: 0.55, ease: "expo.out" });
           }
-
-          renderer.domElement.style.cursor = hitLine || dimHit ? "pointer" : "default";
         }
+
+        const dimHit = headlineDimMesh
+          ? raycaster.intersectObject(headlineDimMesh, false).length > 0
+          : false;
+        if (dimHit !== hoveredStudio) {
+          hoveredStudio = dimHit;
+          if (headlineDimMesh) {
+            gsap.to(headlineDimMesh.material, {
+              opacity: dimHit ? 0.5 : 0,
+              duration: 0.55,
+              ease: "expo.out",
+            });
+          }
+        }
+
+        renderer.domElement.style.cursor = hitLine || dimHit ? "pointer" : "default";
       }
 
-      const hoverEase = hoverBotTarget > botUniforms.uHover.value ? 0.1 : 0.05;
-      botUniforms.uHover.value += (hoverBotTarget - botUniforms.uHover.value) * hoverEase;
-
-      // Render: if lens bursting, render background without bot/lens first
       if (lensDisc.visible) {
-        botRoot.visible = false;
         lensDisc.visible = false;
         renderer.setRenderTarget(bgTarget);
         renderer.render(scene, camera);
         renderer.setRenderTarget(null);
-        botRoot.visible = true;
         lensDisc.visible = true;
       }
 
@@ -1566,23 +1013,13 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
 
     return () => {
       cancelAnimationFrame(rafId);
-      window.clearTimeout(blinkTimeout);
-      window.clearTimeout(saccadeTimeout);
       window.removeEventListener("pointermove", onPointerMove);
-      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointerup", onPointerUp);
-      renderer.domElement.removeEventListener("wheel", onWheel);
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("wheel", onWheel);
       window.removeEventListener("resize", onResize);
       clearTextLayer();
       bgTarget.dispose();
-      envRT.dispose();
-      chromeMat.dispose();
-      skinMat.dispose();
-      hairMat.dispose();
-      eyeWhiteMat.dispose();
-      pupilMat.dispose();
-      catchlightMat.dispose();
       lensMat.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
@@ -1594,6 +1031,107 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
   return (
     <div className="relative w-full h-full">
       <div ref={containerRef} className="absolute inset-0 w-full h-full" />
+
+      {/* Living Portrait: 4-state AI video avatar (idle / hover / click / usp with voice) */}
+      <div
+        ref={avatarWrapRef}
+        className="living-portrait-ui fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex flex-col items-center opacity-0 pointer-events-none"
+        style={{ perspective: "900px" }}
+      >
+        <div
+          ref={avatarTiltRef}
+          onMouseEnter={playHoverState}
+          onMouseLeave={leaveHoverState}
+          onClick={playClickState}
+          role="button"
+          tabIndex={avatarVisible ? 0 : -1}
+          aria-label="Нажмите на аватар для реакции"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              playClickState();
+            }
+          }}
+          className="relative w-[165px] h-[270px] sm:w-[215px] sm:h-[350px] cursor-pointer select-none will-change-transform"
+          style={{
+            transformStyle: "preserve-3d",
+            WebkitMaskImage:
+              "radial-gradient(ellipse 48% 46% at 50% 50%, #000 72%, transparent 99%)",
+            maskImage:
+              "radial-gradient(ellipse 48% 46% at 50% 50%, #000 72%, transparent 99%)",
+          }}
+        >
+          {/* Base Idle Loop */}
+          <video
+            ref={idleVideoRef}
+            src="/media/avatar/idle.mp4"
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="auto"
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+
+          {/* Hover Smirk & Wink */}
+          <video
+            ref={hoverVideoRef}
+            src="/media/avatar/hover.mp4"
+            muted
+            playsInline
+            preload="auto"
+            onEnded={() => {
+              if (avatarStateRef.current === "hover") setAvatarState("idle");
+            }}
+            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
+              avatarState === "hover" ? "opacity-100" : "opacity-0 pointer-events-none"
+            }`}
+          />
+
+          {/* Click Expressive Grimace */}
+          <video
+            ref={clickVideoRef}
+            src="/media/avatar/click.mp4"
+            muted
+            playsInline
+            preload="auto"
+            onEnded={() => {
+              if (avatarStateRef.current === "click") setAvatarState("idle");
+            }}
+            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-150 ${
+              avatarState === "click" ? "opacity-100" : "opacity-0 pointer-events-none"
+            }`}
+          />
+
+          {/* USP Voice Lip-Sync */}
+          <video
+            ref={uspVideoRef}
+            src="/media/avatar/usp.mp4"
+            playsInline
+            preload="auto"
+            onEnded={() => {
+              if (uspVideoRef.current) uspVideoRef.current.muted = true;
+              setAvatarState("idle");
+            }}
+            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
+              avatarState === "usp" ? "opacity-100" : "opacity-0 pointer-events-none"
+            }`}
+          />
+        </div>
+
+        {/* Voice USP Pill Button right below the head */}
+        <button
+          type="button"
+          onClick={toggleUspSpeech}
+          className={`mt-1 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] font-sans-custom tracking-[0.08em] uppercase border backdrop-blur-md transition-all duration-300 cursor-pointer ${
+            avatarState === "usp"
+              ? "bg-[#ededeb] text-[#0c0c0d] border-[#ededeb]"
+              : "bg-[#1c1c1e]/80 text-[#ededeb]/90 border-white/[0.1] hover:bg-[#262628]"
+          }`}
+        >
+          <span>{avatarState === "usp" ? "⏹ Остановить" : "🔊 Послушать УТП"}</span>
+        </button>
+      </div>
 
       {/* Bottom swipe/scroll hint */}
       <div
