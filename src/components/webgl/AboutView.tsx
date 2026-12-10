@@ -580,22 +580,18 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
 
     botRoot.position.set(0, 0, -1);
 
-    let botBaseYWorld = 0;
-
     const updateBotScale = () => {
       const dist = camera.position.z - botRoot.position.z; // 14
       const visH = 2 * dist * Math.tan((22.5 * Math.PI) / 180);
       const isPhone = width <= 640;
-      const scaleMult = isPhone ? 0.72 : width <= 1024 ? 0.85 : width <= 1440 ? 0.92 : 1;
+      const scaleMult = isPhone ? 0.78 : width <= 1024 ? 0.85 : width <= 1440 ? 0.92 : 1;
       const targetPx = 225 * scaleMult;
       const targetWorldH = (targetPx / height) * visH;
       const s = targetWorldH / botNativeHeight;
       botRoot.scale.setScalar(s);
-      // On phones, lift the 3D head cleanly into the upper-middle area so it never overlaps the headline below
-      botBaseYWorld = isPhone ? visH * 0.14 : 0;
-      botRoot.position.y = botBaseYWorld;
-      botUniforms.uMinY.value = botBaseYWorld - targetWorldH * 0.55;
-      botUniforms.uMaxY.value = botBaseYWorld + targetWorldH * 0.55;
+      botRoot.position.y = 0;
+      botUniforms.uMinY.value = -targetWorldH * 0.55;
+      botUniforms.uMaxY.value = targetWorldH * 0.55;
     };
     updateBotScale();
 
@@ -756,9 +752,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
 
         const lineStep = fs * 1.2;
         const totalH = lineStep * rawLines.length;
-        // On phones, position headline cleanly below the lifted 3D head
-        const centerY = isPhone ? height * 0.65 : height / 2;
-        const startY = centerY - totalH / 2 + fs * 0.5;
+        const startY = height / 2 - totalH / 2 + fs * 0.5;
         hctx.fillStyle = "#ededeb";
         hctx.textAlign = "center";
         hctx.textBaseline = "middle";
@@ -1036,22 +1030,43 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       });
     }
 
-    // Bot reveal animation
-    const triggerReveal = (delay: number) => {
+    // Bot stays hidden on the initial centered headline and reveals smoothly
+    // once the user scrolls to "Обо мне" (where the magnetic text track parts around it)
+    let botShouldShow = false;
+    let botRevealTween: gsap.core.Tween | null = null;
+    botUniforms.uReveal.value = 0;
+    botRoot.visible = false;
+
+    const setBotVisibility = (show: boolean) => {
+      if (botShouldShow === show) return;
+      botShouldShow = show;
+      botRevealTween?.kill();
       if (reduced) {
-        botUniforms.uReveal.value = 1;
+        botUniforms.uReveal.value = show ? 1 : 0;
+        botRoot.visible = show;
         return;
       }
-      botUniforms.uReveal.value = 0;
-      gsap.to(botUniforms.uReveal, {
-        value: 1,
-        duration: 3.85,
-        delay,
-        ease: "power2.out",
-      });
+      if (show) {
+        botRoot.visible = true;
+        botRevealTween = gsap.to(botUniforms.uReveal, {
+          value: 1,
+          duration: 2.2,
+          ease: "power2.out",
+        });
+      } else {
+        botRevealTween = gsap.to(botUniforms.uReveal, {
+          value: 0,
+          duration: 0.75,
+          ease: "power2.inOut",
+          onComplete: () => {
+            if (!botShouldShow) botRoot.visible = false;
+          },
+        });
+      }
     };
-    revealTriggerRef.current = triggerReveal;
-    triggerReveal(1.0);
+    revealTriggerRef.current = () => {
+      if (botShouldShow) setBotVisibility(true);
+    };
 
     // Scroll hint fade in
     if (hintRef.current) {
@@ -1418,6 +1433,11 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
 
       // Position headline & dim overlay
       const headWrappedX = wrapX(-scrollCurrent, trackLengthPx);
+      // Reveal 3D head only when headline has scrolled away from center (starting from "Обо мне")
+      const headlineClearThreshold = Math.min(width * 0.38, 340);
+      const isHeadlineInCenter = Math.abs(headWrappedX) < headlineClearThreshold;
+      setBotVisibility(!isHeadlineInCenter);
+
       if (headlineMesh) {
         headlineMesh.scale.set(width * pxToWorld, height * pxToWorld, 1);
         headlineMesh.position.set(headWrappedX * pxToWorld, 0, -8);

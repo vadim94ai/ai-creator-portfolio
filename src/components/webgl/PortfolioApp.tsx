@@ -6,11 +6,12 @@ import DockNav, { type ViewName } from "./DockNav";
 import GalleryView from "./GalleryView";
 import ProjectsView from "./ProjectsView";
 import AboutView from "./AboutView";
+import ContactView from "./ContactView";
 
 function getHashView(): ViewName {
   if (typeof window === "undefined") return "gallery";
   const h = window.location.hash.replace("#", "").toLowerCase();
-  if (h === "projects" || h === "about" || h === "gallery") return h;
+  if (h === "projects" || h === "about" || h === "gallery" || h === "contact") return h;
   return "gallery";
 }
 
@@ -116,6 +117,8 @@ export default function PortfolioApp() {
         {ready && activeView === "about" && (
           <AboutView active={true} onNavigate={switchTo} />
         )}
+
+        {ready && activeView === "contact" && <ContactView />}
       </div>
 
       <DockNav

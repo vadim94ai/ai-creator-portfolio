@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { BRAND } from "@/data/portfolioData";
 
-export type ViewName = "gallery" | "projects" | "about";
+export type ViewName = "gallery" | "projects" | "about" | "contact";
 
 interface DockNavProps {
   activeView: ViewName;
@@ -16,6 +16,7 @@ const TABS: Array<{ id: ViewName; label: string; num: string }> = [
   { id: "gallery", label: "Gallery", num: "1" },
   { id: "projects", label: "Projects", num: "2" },
   { id: "about", label: "About", num: "3" },
+  { id: "contact", label: "Contact", num: "4" },
 ];
 
 export default function DockNav({ activeView, visible, onNavigate }: DockNavProps) {
@@ -89,6 +90,14 @@ export default function DockNav({ activeView, visible, onNavigate }: DockNavProp
           {BRAND.availability}
         </p>
         <div className="flex flex-col">
+          <button
+            type="button"
+            onClick={() => handleSelect("contact")}
+            className="flex items-baseline justify-between py-2.5 border-t border-[#232325] text-left text-[#ededeb] hover:opacity-65 transition-opacity cursor-pointer bg-transparent"
+          >
+            <span className="font-serif-custom text-[17px] leading-none">Контакты</span>
+            <span className="font-sans-custom text-[11px] text-[#8a8a88]">04</span>
+          </button>
           <button
             type="button"
             onClick={() => handleSelect("about")}
