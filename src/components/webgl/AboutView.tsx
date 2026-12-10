@@ -205,8 +205,9 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!avatarVisible) {
       stopAllTransient();
-    } else {
-      idleVideoRef.current?.play().catch(() => {});
+    } else if (idleVideoRef.current) {
+      idleVideoRef.current.muted = true;
+      idleVideoRef.current.play().catch(() => {});
     }
     if (reduced) {
       gsap.set(wrap, {
@@ -1065,6 +1066,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
           <video
             ref={idleVideoRef}
             src="/media/avatar/idle.mp4"
+            poster="/simpsons-head.png"
             autoPlay
             muted
             loop
@@ -1079,7 +1081,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
             src="/media/avatar/hover.mp4"
             muted
             playsInline
-            preload="auto"
+            preload="metadata"
             onEnded={() => {
               if (avatarStateRef.current === "hover") setAvatarState("idle");
             }}
@@ -1094,7 +1096,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
             src="/media/avatar/click.mp4"
             muted
             playsInline
-            preload="auto"
+            preload="metadata"
             onEnded={() => {
               if (avatarStateRef.current === "click") setAvatarState("idle");
             }}
@@ -1108,7 +1110,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
             ref={uspVideoRef}
             src="/media/avatar/usp.mp4"
             playsInline
-            preload="auto"
+            preload="metadata"
             onEnded={() => {
               if (uspVideoRef.current) uspVideoRef.current.muted = true;
               setAvatarState("idle");

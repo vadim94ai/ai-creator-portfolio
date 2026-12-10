@@ -3,9 +3,10 @@ import * as THREE from "three";
 export interface PooledVideo {
   src: string;
   poster?: string;
-  video: HTMLVideoElement;
+  video: HTMLVideoElement | null;
   texture: THREE.VideoTexture | null;
   stillTexture: THREE.Texture | null;
+  videoRequested: boolean;
   ready: boolean;
   stillReady: boolean;
   aspect: number;
@@ -16,30 +17,22 @@ export interface PooledVideo {
 const pool: Map<string, PooledVideo> = new Map();
 const texLoader = new THREE.TextureLoader();
 
-export function getPooledVideo(src: string, poster?: string, autoPlay = false): PooledVideo {
+/**
+ * Loads ONLY the lightweight .webp poster initially so we NEVER saturate
+ * the browser's concurrent media connection pool.
+ * Call `activatePooledVideo(entry)` on hover/click to stream the .mp4 on demand.
+ */
+export function getPooledVideo(src: string, poster?: string): PooledVideo {
   const existing = pool.get(src);
-  if (existing) {
-    if (autoPlay && existing.video.paused) {
-      existing.video.play().catch(() => {});
-    }
-    return existing;
-  }
-
-  const video = document.createElement("video");
-  video.crossOrigin = "anonymous";
-  video.muted = true;
-  video.loop = true;
-  video.playsInline = true;
-  video.setAttribute("playsinline", "");
-  video.setAttribute("webkit-playsinline", "");
-  video.preload = autoPlay ? "auto" : "metadata";
+  if (existing) return existing;
 
   const entry: PooledVideo = {
     src,
     poster,
-    video,
+    video: null,
     texture: null,
     stillTexture: null,
+    videoRequested: false,
     ready: false,
     stillReady: false,
     aspect: 16 / 9,
@@ -47,7 +40,6 @@ export function getPooledVideo(src: string, poster?: string, autoPlay = false): 
     stillListeners: [],
   };
 
-  // Load real local .webp poster immediately for crisp instant preview
   if (poster) {
     texLoader.load(poster, (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -64,31 +56,55 @@ export function getPooledVideo(src: string, poster?: string, autoPlay = false): 
     });
   }
 
-  const onReady = () => {
-    if (entry.ready) return;
-    entry.ready = true;
-    if (video.videoWidth && video.videoHeight) {
-      entry.aspect = video.videoWidth / video.videoHeight;
-    }
-    const vTex = new THREE.VideoTexture(video);
-    vTex.colorSpace = THREE.SRGBColorSpace;
-    vTex.minFilter = THREE.LinearFilter;
-    vTex.magFilter = THREE.LinearFilter;
-    vTex.generateMipmaps = false;
-    entry.texture = vTex;
-    entry.listeners.forEach((fn) => fn());
-    entry.listeners = [];
-  };
-
-  video.addEventListener("loadeddata", onReady, { once: true });
-  video.addEventListener("canplay", onReady, { once: true });
-  video.src = src;
-  if (autoPlay) {
-    video.play().catch(() => {});
-  }
-
   pool.set(src, entry);
   return entry;
+}
+
+export function activatePooledVideo(entry: PooledVideo) {
+  if (!entry.videoRequested) {
+    entry.videoRequested = true;
+    const video = document.createElement("video");
+    video.crossOrigin = "anonymous";
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.setAttribute("muted", "");
+    video.setAttribute("playsinline", "");
+    video.setAttribute("webkit-playsinline", "");
+    video.preload = "auto";
+
+    const onReady = () => {
+      if (entry.ready) return;
+      entry.ready = true;
+      if (video.videoWidth && video.videoHeight) {
+        entry.aspect = video.videoWidth / video.videoHeight;
+      }
+      const vTex = new THREE.VideoTexture(video);
+      vTex.colorSpace = THREE.SRGBColorSpace;
+      vTex.minFilter = THREE.LinearFilter;
+      vTex.magFilter = THREE.LinearFilter;
+      vTex.generateMipmaps = false;
+      entry.texture = vTex;
+      entry.listeners.forEach((fn) => fn());
+      entry.listeners = [];
+    };
+
+    video.addEventListener("loadeddata", onReady, { once: true });
+    video.addEventListener("canplay", onReady, { once: true });
+    video.src = entry.src;
+    entry.video = video;
+  }
+  entry.video?.play().catch(() => {});
+}
+
+export function pausePooledVideo(entry: PooledVideo) {
+  entry.video?.pause();
+}
+
+export function pauseAllPooledVideos() {
+  pool.forEach((entry) => {
+    entry.video?.pause();
+  });
 }
 
 export function onPooledVideoReady(entry: PooledVideo, cb: () => void) {

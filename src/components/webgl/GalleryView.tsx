@@ -6,9 +6,12 @@ import gsap from "gsap";
 import { BRAND, GALLERY_ITEMS, type ProjectItem } from "@/data/portfolioData";
 
 import {
+  activatePooledVideo,
   getPooledVideo,
   onPooledStillReady,
   onPooledVideoReady,
+  pauseAllPooledVideos,
+  pausePooledVideo,
   type PooledVideo,
 } from "./videoPool";
 
@@ -161,7 +164,7 @@ export default function GalleryView({
         Math.sin(angle) * r
       );
 
-      const pooled = getPooledVideo(item.videoSrc, item.poster, true);
+      const pooled = getPooledVideo(item.videoSrc, item.poster);
       const initialMap = pooled.texture || pooled.stillTexture || null;
       const mat = new THREE.MeshBasicMaterial({
         color: initialMap ? 0xffffff : 0x1b1b1d,
@@ -211,11 +214,8 @@ export default function GalleryView({
       entries.push(entry);
     }
 
-    const loadTimer = window.setTimeout(() => {
-      entries.forEach((e) => {
-        e.pooled.video.play().catch(() => {});
-      });
-    }, 200);
+    // Stream video ONLY on hover or zoom so the browser connection pool never saturates
+    const loadTimer = 0;
 
     // State
     let phase: "intro" | "circle" | "collapse" | "explode" | "sphere" = reduced
@@ -285,6 +285,7 @@ export default function GalleryView({
 
     const collapseZoom = () => {
       if (!zoomedEntry) return;
+      pausePooledVideo(zoomedEntry.pooled);
       if (isOverviewOpen) closeOverview();
       showCursorPill(false);
       gsap.to(expandState, {
@@ -594,7 +595,7 @@ export default function GalleryView({
         if (!zoomedEntry) {
           if (hitEntry) {
             zoomedEntry = hitEntry;
-            hitEntry.pooled.video.play().catch(() => {});
+            activatePooledVideo(hitEntry.pooled);
             gsap.to(expandState, {
               value: 1,
               duration: 0.8,
@@ -645,12 +646,11 @@ export default function GalleryView({
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("resize", onResize);
 
-    // Keep pooled videos playing when active
+    // Pause all pooled videos when Gallery is not active
     const videoCullInterval = window.setInterval(() => {
-      if (!activeRef.current) return;
-      entries.forEach((e) => {
-        if (e.pooled.video.paused) e.pooled.video.play().catch(() => {});
-      });
+      if (!activeRef.current) {
+        pauseAllPooledVideos();
+      }
     }, 600);
 
     // Render loop
@@ -799,7 +799,9 @@ export default function GalleryView({
             showCursorPill(overZoomed, isOverviewOpen ? "Close" : "Overview");
           } else {
             if (hitEntry !== currentHovered) {
+              if (currentHovered) pausePooledVideo(currentHovered.pooled);
               currentHovered = hitEntry;
+              if (hitEntry) activatePooledVideo(hitEntry.pooled);
               updateCaption(hitEntry ? hitEntry.item : null);
             }
             if (hitEntry) {
@@ -833,6 +835,7 @@ export default function GalleryView({
       renderer.domElement.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("resize", onResize);
+      pauseAllPooledVideos();
       entries.forEach((e) => {
         e.mesh.material.dispose();
       });

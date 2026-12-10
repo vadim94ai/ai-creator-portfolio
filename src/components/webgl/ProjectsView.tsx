@@ -4,7 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import gsap from "gsap";
 import { PROJECTS_ITEMS, type ProjectItem } from "@/data/portfolioData";
-import { getPooledVideo, onPooledStillReady, onPooledVideoReady } from "./videoPool";
+import {
+  activatePooledVideo,
+  getPooledVideo,
+  onPooledStillReady,
+  onPooledVideoReady,
+  pauseAllPooledVideos,
+  pausePooledVideo,
+  type PooledVideo,
+} from "./videoPool";
 
 interface ProjectsViewProps {
   active: boolean;
@@ -169,7 +177,7 @@ interface TileEntry {
   enterYOffset: number;
   enterOpacity: number;
   loaded: boolean;
-  video: HTMLVideoElement | null;
+  pooled: PooledVideo | null;
   videoTex: THREE.VideoTexture | null;
   stillTex: THREE.Texture | null;
   playing: boolean;
@@ -556,7 +564,7 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
         enterYOffset: reduced ? 0 : 60,
         enterOpacity: reduced ? 1 : 0,
         loaded: false,
-        video: null,
+        pooled: null,
         videoTex: null,
         stillTex: null,
         playing: false,
@@ -579,6 +587,7 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
       const colBottom = new Array<number>(cols).fill(startY);
       const colCount = new Array<number>(cols).fill(0);
 
+      pauseAllPooledVideos();
       tiles.forEach((t) => {
         // Pick shortest column
         let bestCol = 0;
@@ -640,6 +649,7 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
         onUpdate: drawHeadline,
       });
 
+      pauseAllPooledVideos();
       tiles.forEach((t) => {
         const delay = 0.35 + t.col * 0.08 + t.row * 0.06;
         gsap.to(t, {
@@ -704,17 +714,19 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
     const setTilePlaying = (t: TileEntry, play: boolean) => {
       if (t.playing === play) return;
       t.playing = play;
-      if (play && t.video) {
-        t.video.play().catch(() => {});
-        gsap.to(t.tileUniforms.uMix, { value: 1, duration: 0.45, ease: "power2.out" });
-        gsap.to(t.chipUniforms.uMix, { value: 1, duration: 0.45, ease: "power2.out" });
+      if (play && t.pooled) {
+        activatePooledVideo(t.pooled);
+        if (t.pooled.texture) {
+          gsap.to(t.tileUniforms.uMix, { value: 1, duration: 0.45, ease: "power2.out" });
+          gsap.to(t.chipUniforms.uMix, { value: 1, duration: 0.45, ease: "power2.out" });
+        }
       } else {
         gsap.to(t.tileUniforms.uMix, {
           value: 0,
           duration: 0.45,
           ease: "power2.out",
           onComplete: () => {
-            if (!t.playing) t.video?.pause();
+            if (!t.playing && t.pooled) pausePooledVideo(t.pooled);
           },
         });
         gsap.to(t.chipUniforms.uMix, { value: 0, duration: 0.45, ease: "power2.out" });
@@ -725,8 +737,8 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
       if (t.loaded) return;
       t.loaded = true;
 
-      const pooled = getPooledVideo(t.item.videoSrc, t.item.poster, false);
-      t.video = pooled.video;
+      const pooled = getPooledVideo(t.item.videoSrc, t.item.poster);
+      t.pooled = pooled;
 
       onPooledStillReady(pooled, () => {
         if (pooled.stillTexture) {
@@ -747,6 +759,10 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
         t.tileUniforms.uTex2.value = vidTex;
         t.chipUniforms.uTex.value = still;
         t.chipUniforms.uTex2.value = vidTex;
+        if (t.playing) {
+          gsap.to(t.tileUniforms.uMix, { value: 1, duration: 0.45, ease: "power2.out" });
+          gsap.to(t.chipUniforms.uMix, { value: 1, duration: 0.45, ease: "power2.out" });
+        }
         if (t.tileUniforms.uReveal.value < 0.01) {
           gsap.to(t.tileUniforms.uReveal, { value: 1, duration: 0.8, ease: "power2.out" });
           gsap.to(t.chipUniforms.uReveal, { value: 1, duration: 0.8, ease: "power2.out" });
@@ -908,7 +924,8 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
       }
 
       if (isTouch || width <= 1024) {
-        tiles.forEach((t) => {
+        pauseAllPooledVideos();
+      tiles.forEach((t) => {
           setTilePlaying(t, t === closestCenterTile);
         });
       }
@@ -928,6 +945,7 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("resize", onResize);
+      pauseAllPooledVideos();
       tiles.forEach((t) => {
         t.mesh.material.dispose();
         t.chipMesh.material.dispose();
@@ -1001,6 +1019,7 @@ export default function ProjectsView({ active }: ProjectsViewProps) {
               <video
                 ref={lightboxVideoRef}
                 src={lightboxItem.videoSrc}
+                poster={lightboxItem.poster}
                 autoPlay
                 muted
                 loop
