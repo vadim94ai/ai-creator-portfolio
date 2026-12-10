@@ -13,10 +13,10 @@ interface DockNavProps {
 }
 
 const TABS: Array<{ id: ViewName; label: string; num: string }> = [
-  { id: "gallery", label: "Gallery", num: "1" },
-  { id: "projects", label: "Projects", num: "2" },
-  { id: "about", label: "About", num: "3" },
-  { id: "contact", label: "Contact", num: "4" },
+  { id: "gallery", label: "Главная", num: "1" },
+  { id: "projects", label: "Галерея", num: "2" },
+  { id: "about", label: "Обо мне", num: "3" },
+  { id: "contact", label: "Контакты", num: "4" },
 ];
 
 export default function DockNav({ activeView, visible, onNavigate }: DockNavProps) {
@@ -103,7 +103,7 @@ export default function DockNav({ activeView, visible, onNavigate }: DockNavProp
             onClick={() => handleSelect("about")}
             className="flex items-baseline justify-between py-2.5 border-t border-[#232325] text-left text-[#ededeb] hover:opacity-65 transition-opacity cursor-pointer bg-transparent"
           >
-            <span className="font-serif-custom text-[17px] leading-none">Studio</span>
+            <span className="font-serif-custom text-[17px] leading-none">Обо мне</span>
             <span className="font-sans-custom text-[11px] text-[#8a8a88]">03</span>
           </button>
           <button
@@ -111,7 +111,7 @@ export default function DockNav({ activeView, visible, onNavigate }: DockNavProp
             onClick={() => handleSelect("projects")}
             className="flex items-baseline justify-between py-2.5 border-t border-[#232325] text-left text-[#ededeb] hover:opacity-65 transition-opacity cursor-pointer bg-transparent"
           >
-            <span className="font-serif-custom text-[17px] leading-none">Index</span>
+            <span className="font-serif-custom text-[17px] leading-none">Галерея</span>
             <span className="font-sans-custom text-[11px] text-[#8a8a88]">02</span>
           </button>
           <button
@@ -119,7 +119,7 @@ export default function DockNav({ activeView, visible, onNavigate }: DockNavProp
             onClick={() => handleSelect("gallery")}
             className="flex items-baseline justify-between py-2.5 border-t border-[#232325] text-left text-[#ededeb] hover:opacity-65 transition-opacity cursor-pointer bg-transparent"
           >
-            <span className="font-serif-custom text-[17px] leading-none">Sphere</span>
+            <span className="font-serif-custom text-[17px] leading-none">Главная</span>
             <span className="font-sans-custom text-[11px] text-[#8a8a88]">01</span>
           </button>
         </div>
@@ -129,14 +129,14 @@ export default function DockNav({ activeView, visible, onNavigate }: DockNavProp
         <button
           type="button"
           onClick={() => handleSelect("gallery")}
-          className="font-sans-custom font-semibold text-[14px] tracking-[-0.02em] text-[#ededeb] px-[10px] pl-[8px] py-[6px] bg-transparent border-none cursor-pointer hover:opacity-75 transition-opacity"
+          className="hidden sm:inline-flex font-sans-custom font-semibold text-[14px] tracking-[-0.02em] text-[#ededeb] px-[10px] pl-[8px] py-[6px] bg-transparent border-none cursor-pointer hover:opacity-75 transition-opacity"
         >
           {BRAND.wordmark}
         </button>
 
-        <div className="w-[1px] h-[18px] bg-white/10 mx-[4px]" aria-hidden="true" />
+        <div className="hidden sm:block w-[1px] h-[18px] bg-white/10 mx-[4px]" aria-hidden="true" />
 
-        <div className="flex items-center gap-[4px]">
+        <div className="flex items-center gap-[2px] sm:gap-[4px]">
           {TABS.map((tab) => {
             const isActive = activeView === tab.id;
             return (
@@ -148,13 +148,12 @@ export default function DockNav({ activeView, visible, onNavigate }: DockNavProp
                 aria-current={isActive ? "page" : undefined}
               >
                 <span className="dock-tab-label">{tab.label}</span>
-                <span className="dock-tab-num">{tab.num}</span>
               </button>
             );
           })}
         </div>
 
-        <div className="w-[1px] h-[18px] bg-white/10 mx-[4px]" aria-hidden="true" />
+        <div className="w-[1px] h-[18px] bg-white/10 mx-[2px] sm:mx-[4px]" aria-hidden="true" />
 
         <button
           type="button"

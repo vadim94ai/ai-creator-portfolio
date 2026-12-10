@@ -1128,13 +1128,13 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
         <button
           type="button"
           onClick={toggleUspSpeech}
-          className={`mt-1 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] font-sans-custom tracking-[0.08em] uppercase border backdrop-blur-md transition-all duration-300 cursor-pointer ${
+          className={`mt-1 inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-[11px] font-sans-custom tracking-[0.14em] uppercase border backdrop-blur-md transition-all duration-300 cursor-pointer ${
             avatarState === "usp"
               ? "bg-[#ededeb] text-[#0c0c0d] border-[#ededeb]"
               : "bg-[#1c1c1e]/80 text-[#ededeb]/90 border-white/[0.1] hover:bg-[#262628]"
           }`}
         >
-          <span>{avatarState === "usp" ? "⏹ Остановить" : "🔊 Послушать УТП"}</span>
+          <span>{avatarState === "usp" ? "Stop" : "Tap"}</span>
         </button>
       </div>
 

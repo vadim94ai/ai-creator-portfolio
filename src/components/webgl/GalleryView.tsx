@@ -55,6 +55,8 @@ export default function GalleryView({
   const [hoveredItem, setHoveredItem] = useState<ProjectItem | null>(null);
   const [overviewItem, setOverviewItem] = useState<ProjectItem | null>(null);
   const [overviewOpen, setOverviewOpen] = useState(false);
+  const [isZoomed, setIsZoomed] = useState(false);
+  const [heroReady, setHeroReady] = useState(skipIntro);
   const [cursorText, setCursorText] = useState<"Overview" | "Close">("Overview");
 
   const closeZoomRef = useRef<() => void>(() => {});
@@ -286,6 +288,7 @@ export default function GalleryView({
     const collapseZoom = () => {
       if (!zoomedEntry) return;
       pausePooledVideo(zoomedEntry.pooled);
+      setIsZoomed(false);
       if (isOverviewOpen) closeOverview();
       showCursorPill(false);
       gsap.to(expandState, {
@@ -326,6 +329,7 @@ export default function GalleryView({
       if (leftLabelRef.current) gsap.set(leftLabelRef.current, { yPercent: 0 });
       if (rightLabelRef.current) gsap.set(rightLabelRef.current, { yPercent: 0 });
       if (hintRef.current) gsap.set(hintRef.current, { opacity: 1 });
+      setHeroReady(true);
       onRevealDock();
     } else {
       gsap.to(wmMat, { opacity: 1, duration: 0.6, delay: 0.2, ease: "power2.out" });
@@ -484,6 +488,7 @@ export default function GalleryView({
                           { opacity: 1, y: 0, duration: 0.9, delay: 0.2, ease: "expo.out" }
                         );
                       }
+                      setHeroReady(true);
                       onRevealDock();
                     }, 1900)
                   );
@@ -595,6 +600,7 @@ export default function GalleryView({
         if (!zoomedEntry) {
           if (hitEntry) {
             zoomedEntry = hitEntry;
+            setIsZoomed(true);
             activatePooledVideo(hitEntry.pooled);
             gsap.to(expandState, {
               value: 1,
@@ -852,6 +858,30 @@ export default function GalleryView({
   return (
     <div className="relative w-full h-full">
       <div ref={containerRef} className="absolute inset-0 w-full h-full" />
+
+      {/* Centered Hero Headline over the sphere (hides when zoomed into a video) */}
+      <div
+        className={`fixed inset-0 flex flex-col items-center justify-center text-center px-5 pointer-events-none z-10 transition-opacity duration-700 ${
+          heroReady && !isZoomed ? "opacity-100" : "opacity-0"
+        }`}
+      >
+        <h1 className="font-serif-custom font-light text-[34px] sm:text-[52px] lg:text-[68px] leading-[1.12] tracking-[-0.015em] text-[#ededeb] drop-shadow-[0_4px_28px_rgba(12,12,13,0.92)]">
+          Снимаю рекламу
+          <br />
+          без съёмочной площадки
+          <br />
+          <span>
+            в нейросетях
+            <sup className="font-sans-custom font-normal text-[14px] sm:text-[20px] ml-1.5 align-super">
+              ™
+            </sup>
+          </span>
+        </h1>
+        <p className="mt-6 sm:mt-8 font-sans-custom text-[12px] sm:text-[14px] font-medium tracking-[0.01em] drop-shadow-[0_2px_16px_rgba(12,12,13,0.95)]">
+          <span className="text-[#8a8a88]">Вадим Спирин · </span>
+          <span className="text-[#ededeb]">AI Видеопродакшн</span>
+        </p>
+      </div>
 
       {/* Side labels (hidden <=1024px) */}
       <div className="hidden lg:block fixed left-[9%] top-1/2 -translate-y-1/2 overflow-hidden pointer-events-none z-20">
