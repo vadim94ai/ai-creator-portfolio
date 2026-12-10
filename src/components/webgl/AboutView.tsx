@@ -1053,14 +1053,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
               playClickState();
             }
           }}
-          className="relative w-[165px] h-[270px] sm:w-[215px] sm:h-[350px] cursor-pointer select-none will-change-transform"
-          style={{
-            transformStyle: "preserve-3d",
-            WebkitMaskImage:
-              "radial-gradient(ellipse 48% 46% at 50% 50%, #000 72%, transparent 99%)",
-            maskImage:
-              "radial-gradient(ellipse 48% 46% at 50% 50%, #000 72%, transparent 99%)",
-          }}
+          className="relative w-[170px] h-[275px] sm:w-[220px] sm:h-[355px] overflow-hidden rounded-[28px] bg-[#0c0c0d] cursor-pointer select-none will-change-transform"
         >
           {/* Base Idle Loop */}
           <video
@@ -1118,6 +1111,16 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
             className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
               avatarState === "usp" ? "opacity-100" : "opacity-0 pointer-events-none"
             }`}
+          />
+
+          {/* Soft vignette into #0c0c0d (avoids Chromium/Safari mask-image + preserve-3d video bug) */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                "radial-gradient(ellipse 48% 45% at 50% 50%, rgba(12,12,13,0) 64%, rgba(12,12,13,0.85) 88%, #0c0c0d 100%)",
+            }}
           />
         </div>
 
