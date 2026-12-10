@@ -669,6 +669,10 @@ export default function GalleryView({
 
       const { isPhone, planeSize, radius } = getLayout();
 
+      // Nudge sphere slightly down when not zoomed so the top hero headline has clean breathing room
+      const sphereYTarget = zoomedEntry ? 0 : -px(isPhone ? 28 : 42);
+      sphereGroup.position.y += (sphereYTarget - sphereGroup.position.y) * 0.1;
+
       // Update wordmark size (90px wide)
       const wmW = px(90);
       wmMesh.scale.set(wmW, wmW, 1);
@@ -859,28 +863,26 @@ export default function GalleryView({
     <div className="relative w-full h-full">
       <div ref={containerRef} className="absolute inset-0 w-full h-full" />
 
-      {/* Centered Hero Headline over the sphere (hides when zoomed into a video) */}
+      {/* Top Hero Headline cleanly above the sphere (hides when zoomed into a video) */}
       <div
-        className={`fixed inset-0 flex flex-col items-center justify-center text-center px-5 pointer-events-none z-10 transition-opacity duration-700 ${
+        className={`fixed top-0 left-0 right-0 flex flex-col items-center text-center px-5 pt-6 sm:pt-8 pb-12 bg-gradient-to-b from-[#0c0c0d] via-[#0c0c0d]/85 to-transparent pointer-events-none z-10 transition-opacity duration-700 ${
           heroReady && !isZoomed ? "opacity-100" : "opacity-0"
         }`}
       >
-        <h1 className="font-serif-custom font-light text-[34px] sm:text-[52px] lg:text-[68px] leading-[1.12] tracking-[-0.015em] text-[#ededeb] drop-shadow-[0_4px_28px_rgba(12,12,13,0.92)]">
-          Снимаю рекламу
-          <br />
-          без съёмочной площадки
+        <p className="mb-2 font-sans-custom text-[11px] sm:text-[12px] font-medium tracking-[0.14em] uppercase">
+          <span className="text-[#8a8a88]">Вадим Спирин · </span>
+          <span className="text-[#ededeb]">AI Видеопродакшн</span>
+        </p>
+        <h1 className="font-serif-custom font-light text-[25px] sm:text-[36px] lg:text-[44px] leading-[1.12] tracking-[-0.015em] text-[#ededeb] max-w-[720px]">
+          Снимаю рекламу без съёмочной площадки
           <br />
           <span>
             в нейросетях
-            <sup className="font-sans-custom font-normal text-[14px] sm:text-[20px] ml-1.5 align-super">
+            <sup className="font-sans-custom font-normal text-[12px] sm:text-[15px] ml-1 align-super">
               ™
             </sup>
           </span>
         </h1>
-        <p className="mt-6 sm:mt-8 font-sans-custom text-[12px] sm:text-[14px] font-medium tracking-[0.01em] drop-shadow-[0_2px_16px_rgba(12,12,13,0.95)]">
-          <span className="text-[#8a8a88]">Вадим Спирин · </span>
-          <span className="text-[#ededeb]">AI Видеопродакшн</span>
-        </p>
       </div>
 
       {/* Side labels (hidden <=1024px) */}

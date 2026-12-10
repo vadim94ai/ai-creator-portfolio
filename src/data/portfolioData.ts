@@ -258,4 +258,6 @@ export const BRAND = {
     encodeURIComponent("Здравствуйте, Вадим! Хочу обсудить видеопроект."),
   instagramUrl: "https://instagram.com/vadim__spirin",
   emailUrl: "mailto:vadim94ai@gmail.com",
+  notionUrl:
+    "https://app.notion.com/p/AI-Storyboard-Studio-Google-Flow-42da2c49b1d781b0bf2bf201eb1c3288?source=copy_link",
 };

@@ -124,7 +124,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
   onNavigateRef.current = onNavigate;
 
   const triggerBurstRef = useRef<() => void>(() => {});
-  const [avatarVisible, setAvatarVisible] = useState(false);
+  const [avatarVisible] = useState(true);
   const [avatarState, setAvatarState] = useState<AvatarState>("idle");
   const avatarStateRef = useRef<AvatarState>("idle");
   avatarStateRef.current = avatarState;
@@ -404,9 +404,6 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       return lines;
     };
 
-    let headlineMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
-    let headlineDimMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
-    let headlineDimRect = { x: 0, y: 0, w: 0, h: 0 };
     let blocks: TrackBlock[] = [];
     let allLines: LineItem[] = [];
     let trackLengthPx = 3000;
@@ -422,106 +419,15 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       }
       blocks = [];
       allLines = [];
-      headlineMesh = null;
-      headlineDimMesh = null;
     };
 
     const buildTextLayer = () => {
       clearTextLayer();
       const { sans, serif } = getFonts();
       const isPhone = width <= 640;
-      const isTablet = width <= 1024;
       const blockMaxW = isPhone ? Math.min(width - 56, 300) : 320;
 
-      // 1. Centered headline canvas
-      const hc = document.createElement("canvas");
-      hc.width = Math.max(2, Math.ceil(width * dpr));
-      hc.height = Math.max(2, Math.ceil(height * dpr));
-      const hctx = hc.getContext("2d", { willReadFrequently: true });
-      if (hctx) {
-        hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        hctx.clearRect(0, 0, width, height);
-        let fs = isPhone ? 34 : isTablet ? 56 : 72;
-        const rawLines = [
-          "Снимаю рекламу",
-          "без съёмочной площадки",
-          "в нейросетях",
-        ];
-        hctx.font = `300 ${fs}px ${serif}`;
-        while (
-          fs > 22 &&
-          Math.max(...rawLines.map((l) => hctx.measureText(l).width)) > width - 40
-        ) {
-          fs -= 2;
-          hctx.font = `300 ${fs}px ${serif}`;
-        }
-
-        const lineStep = fs * 1.2;
-        const totalH = lineStep * rawLines.length;
-        const startY = height / 2 - totalH / 2 + fs * 0.5;
-        hctx.fillStyle = "#ededeb";
-        hctx.textAlign = "center";
-        hctx.textBaseline = "middle";
-
-        rawLines.forEach((line, idx) => {
-          const ly = startY + idx * lineStep;
-          hctx.font = `300 ${fs}px ${serif}`;
-          hctx.fillText(line, width / 2, ly);
-          if (idx === 2) {
-            const lw = hctx.measureText(line).width;
-            const tmSize = isTablet ? 15 : 24;
-            hctx.font = `400 ${tmSize}px ${sans}`;
-            hctx.textAlign = "left";
-            hctx.fillText("™", width / 2 + lw / 2 + 6, ly - fs * 0.2);
-            hctx.textAlign = "center";
-          }
-        });
-
-        const subY = startY + (rawLines.length - 1) * lineStep + (isPhone ? 38 : 56);
-        const subFs = isPhone ? 12 : 14;
-        hctx.font = `500 ${subFs}px ${sans}`;
-        const subPrefix = "Вадим Спирин · ";
-        const subStudio = "AI Видеопродакшн";
-        const wPre = hctx.measureText(subPrefix).width;
-        const wStu = hctx.measureText(subStudio).width;
-        const sx = width / 2 - (wPre + wStu) / 2;
-        hctx.textAlign = "left";
-        hctx.fillStyle = "#8a8a88";
-        hctx.fillText(subPrefix, sx, subY);
-        hctx.fillStyle = "#ededeb";
-        hctx.fillText(subStudio, sx + wPre, subY);
-
-        headlineDimRect = {
-          x: sx + wPre + wStu / 2 - width / 2,
-          y: height / 2 - subY,
-          w: wStu + 8,
-          h: subFs * 1.6,
-        };
-      }
-      const hTex = new THREE.CanvasTexture(hc);
-      hTex.minFilter = THREE.LinearFilter;
-      hTex.magFilter = THREE.LinearFilter;
-      hTex.generateMipmaps = false;
-      headlineMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(1, 1),
-        new THREE.MeshBasicMaterial({ map: hTex, transparent: true, depthWrite: false })
-      );
-      headlineMesh.position.z = -8;
-      textGroup.add(headlineMesh);
-
-      headlineDimMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(1, 1),
-        new THREE.MeshBasicMaterial({
-          color: 0x0c0c0d,
-          transparent: true,
-          opacity: 0,
-          depthWrite: false,
-        })
-      );
-      headlineDimMesh.position.z = -7.95;
-      textGroup.add(headlineDimMesh);
-
-      // 2. 10 stops on the horizontal magnetic track
+      // 10 stops on the horizontal magnetic track starting immediately with "Обо мне"
       const stops: Array<
         | { kind: "paragraph"; side: "top" | "bottom"; head: string; body: string }
         | { kind: "list"; side: "top" | "bottom"; head: string; items: string[] }
@@ -620,13 +526,15 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
             { text: "Telegram @vad1msp →", href: BRAND.telegramUrl, trackType: "telegram" },
             { text: "WhatsApp →", href: BRAND.whatsappUrl, trackType: "whatsapp" },
             { text: "Instagram @vadim__spirin →", href: BRAND.instagramUrl, trackType: "instagram" },
+            { text: "AI-автоматизации (Notion) →", href: BRAND.notionUrl, trackType: "notion" },
             { text: "vadim94ai@gmail.com →", href: BRAND.emailUrl, trackType: "email" },
             { text: "Смотреть все работы →", route: "projects" },
           ],
         },
       ];
 
-      let cursorX = width / 2 + (isPhone ? 70 : 200);
+      const startCursorX = isPhone ? -width * 0.42 : -width * 0.36;
+      let cursorX = startCursorX;
       const bandGap = isPhone ? 68 : 84;
 
       stops.forEach((stop) => {
@@ -734,7 +642,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
         cursorX += stepX;
       });
 
-      trackLengthPx = cursorX + (isPhone ? 140 : 260) + width / 2;
+      trackLengthPx = cursorX - startCursorX + (isPhone ? 240 : 420);
     };
 
     buildTextLayer();
@@ -773,7 +681,6 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
     let lastSwipeX = 0;
     let lastSwipeY = 0;
     let hintHidden = false;
-    let lastAvatarVis = false;
 
     const hideScrollHint = () => {
       if (hintHidden || !hintRef.current) return;
@@ -786,7 +693,6 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
     const pointerNdc = new THREE.Vector2(-99, -99);
     let hasMovedMouse = false;
     let hoveredLink: LineItem | null = null;
-    let hoveredStudio = false;
     let downX = 0;
     let downY = 0;
 
@@ -898,27 +804,6 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
       const pxToWorld = getTextScale();
       const isPhone = width <= 640;
 
-      const headWrappedX = wrapX(-scrollCurrent, trackLengthPx);
-      const headlineClearThreshold = Math.min(width * 0.38, 340);
-      const shouldShowAvatar = Math.abs(headWrappedX) >= headlineClearThreshold;
-      if (shouldShowAvatar !== lastAvatarVis) {
-        lastAvatarVis = shouldShowAvatar;
-        setAvatarVisible(shouldShowAvatar);
-      }
-
-      if (headlineMesh) {
-        headlineMesh.scale.set(width * pxToWorld, height * pxToWorld, 1);
-        headlineMesh.position.set(headWrappedX * pxToWorld, 0, -8);
-      }
-      if (headlineDimMesh) {
-        headlineDimMesh.scale.set(headlineDimRect.w * pxToWorld, headlineDimRect.h * pxToWorld, 1);
-        headlineDimMesh.position.set(
-          (headWrappedX + headlineDimRect.x) * pxToWorld,
-          headlineDimRect.y * pxToWorld,
-          -7.95
-        );
-      }
-
       // Magnetic make-space oval around the Living Portrait
       const ovScale = isPhone ? 0.7875 : 1;
       const Rx = 3.5 * ovScale;
@@ -983,21 +868,7 @@ export default function AboutView({ active, onNavigate }: AboutViewProps) {
           }
         }
 
-        const dimHit = headlineDimMesh
-          ? raycaster.intersectObject(headlineDimMesh, false).length > 0
-          : false;
-        if (dimHit !== hoveredStudio) {
-          hoveredStudio = dimHit;
-          if (headlineDimMesh) {
-            gsap.to(headlineDimMesh.material, {
-              opacity: dimHit ? 0.5 : 0,
-              duration: 0.55,
-              ease: "expo.out",
-            });
-          }
-        }
-
-        renderer.domElement.style.cursor = hitLine || dimHit ? "pointer" : "default";
+        renderer.domElement.style.cursor = hitLine ? "pointer" : "default";
       }
 
       if (lensDisc.visible) {

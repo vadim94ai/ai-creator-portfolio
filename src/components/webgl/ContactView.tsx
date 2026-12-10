@@ -84,7 +84,7 @@ export default function ContactView() {
         </p>
 
         {/* Quick Contact Channels */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-10 sm:mb-12">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
           {CHANNELS.map((ch) => (
             <a
               key={ch.id}
@@ -120,6 +120,27 @@ export default function ContactView() {
             </a>
           ))}
         </div>
+
+        {/* Additional AI Automation Skills (Notion) */}
+        <a
+          href={BRAND.notionUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => trackEvent("social_click", { network: "notion" })}
+          className="contact-reveal group flex items-center justify-between gap-4 px-5 py-4 rounded-[10px] bg-[#161618] border border-white/[0.1] hover:bg-[#222225] hover:border-white/[0.2] transition-all duration-300 mb-10 sm:mb-12"
+        >
+          <div className="flex flex-col">
+            <span className="font-sans-custom text-[11px] tracking-[0.14em] uppercase text-[#8a8a88]">
+              Доп. навыки и AI-автоматизации · Notion
+            </span>
+            <span className="font-serif-custom text-[17px] sm:text-[18px] text-[#ededeb] mt-1 leading-snug">
+              🎥 AI-видеопродакшен и пайплайн Storyboard Studio / Google Flow
+            </span>
+          </div>
+          <span className="text-[18px] text-[#8a8a88] group-hover:text-[#ededeb] group-hover:translate-x-1 transition-all duration-300 shrink-0">
+            →
+          </span>
+        </a>
 
         {/* Compact Formats & Pricing */}
         <div className="contact-reveal border-t border-[#232325] pt-6">
